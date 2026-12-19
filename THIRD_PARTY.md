@@ -1,0 +1,5 @@
+# Bundled third-party components
+
+- **OpenWG Gameface 1.2.2** and **Poliroid ModsList 1.8.0** are redistributed as unmodified upstream packages under the MIT license. Their full notices are in `mods/configs/wot.player_reports/companion/_internal/licenses/`. [OpenWG Gameface release](https://gitlab.com/openwg/wot.gameface/-/releases/v1.2.2) · [Poliroid ModsList release](https://gitlab.com/wot-public-mods/mods-list/-/releases/v1.8.0)
+- **CPython, Playwright and greenlet** are bundled with the report companion. Their licenses are in `mods/configs/wot.player_reports/companion/_internal/licenses/`. The Playwright driver and its third-party notices, including the Node.js license, are under `mods/configs/wot.player_reports/companion/_internal/playwright/driver/`. [CPython license](https://docs.python.org/3/license.html) · [Playwright](https://github.com/microsoft/playwright-python) · [greenlet](https://github.com/python-greenlet/greenlet)
+- The companion is built with PyInstaller using its application distribution exception. [PyInstaller license](https://pyinstaller.org/en/stable/license.html)

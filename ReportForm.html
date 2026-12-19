@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title></title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: transparent; }
+body { color: #ede9db; font: 16px Arial, sans-serif; }
+.panel {
+  width: 656px; background: #1c1c1a; border: 1px solid #646051; visibility: hidden;
+}
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 52px; padding: 8px 22px; background: #343127;
+  border-bottom: 1px solid #595344;
+}
+h1 { font-size: 22px; margin: 0; }
+form { margin: 0; padding: 16px 22px; }
+.row { display: flex; }
+.column { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.column input { margin-top: auto; }
+.column + .column { margin-left: 14px; }
+label, .label { display: block; font-size: 14px; color: #d6ceba; margin-bottom: 6px; }
+.group { margin-bottom: 12px; }
+input, textarea, button {
+  font: inherit; color: #f5f2e8; border: 1px solid #646051; background: #272724;
+}
+input, textarea { width: 100%; padding: 8px 10px; }
+input { height: 39px; padding: 7px 10px; }
+#description { height: 109px; }
+textarea { resize: none; }
+input:focus, textarea:focus { outline: none; border-color: #efae5a; }
+button { padding: 7px 14px; cursor: pointer; }
+button:hover { background: #4b4231; }
+.platform-options { display: flex; }
+.choice { width: 50%; min-width: 0; flex: 0 1 50%; }
+.choice + .choice { margin-left: 8px; }
+.choice.selected { border-color: #d9a960; color: #ffe1ab; background: #493925; }
+.close {
+  display: flex; align-items: center; justify-content: center; flex: 0 0 32px;
+  width: 32px; height: 32px; border: 0; padding: 0; background: transparent;
+}
+.close-mark { position: relative; width: 14px; height: 14px; pointer-events: none; }
+.close-mark span {
+  position: absolute; left: 0; top: 6px; width: 14px; height: 2px; background: #f5f2e8;
+  transform: rotate(45deg);
+}
+.close-mark span + span { transform: rotate(-45deg); }
+.hint {
+  display: none; color: #d6ceba; font-size: 13px;
+  margin: -6px 0 14px 50%; padding-left: 7px;
+}
+.hint.invalid { color: #ffc483; }
+#replay-state { margin: 8px 0 0; color: #ffd497; font-size: 14px; }
+#replay-state.ready { color: #b6d99b; }
+.file { display: block; color: #bab3a2; font-size: 13px; margin-top: 7px; }
+footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin-top: 10px;
+}
+footer button { margin-top: 4px; }
+#feedback { color: #ffc483; margin-top: 7px; font-size: 13px; flex-basis: 100%; }
+#feedback:empty { display: none; }
+#send, #defer-send { margin-left: 10px; }
+#defer-hint { display: none; margin: 6px 0; color: #ffd497; font-size: 14px; }
+#send, #login-start { background: #a34d1b; border-color: #d37b35; }
+#login-panel { display: none; width: 756px; height: 430px; flex-direction: column; }
+#login-panel header, .manager-tabs { flex-shrink: 0; }
+header { cursor: move; user-select: none; }
+#about-panel { display: none; width: 640px; }
+#about-panel footer { margin: 0; padding: 6px 22px 14px; }
+#login-about { font-size: 13px; padding: 4px 9px; margin-left: auto; margin-right: 10px; }
+.manager-tabs { display: flex; padding: 0 23px; background: #25241f; border-bottom: 1px solid #4d4739; }
+.manager-tabs button { flex: 0 0 236px; width: 236px; min-width: 236px; max-width: 236px; text-align: center; border: 0; border-bottom: 2px solid transparent; background: transparent; }
+.manager-tabs button:hover, .manager-tabs button[aria-selected="true"] { color: #ffd497; background: #343127; }
+.manager-tabs button[aria-selected="true"] { border-bottom-color: #d3a064; }
+.history-open .login-body, .settings-open .login-body { display: none; }
+.history-open .history-body { display: flex; }
+.settings-body { display: none; }
+.settings-open .settings-body { display: flex; flex-direction: column; }
+.history-body { display: none; flex: 1; min-height: 0; flex-direction: column; padding: 10px 22px 0; }
+#history-status { margin: 0; color: #d6ceba; font-size: 14px; }
+#history-status:empty { display: none; }
+/* Reserve the header and five rows so navigation stays put on the last page. */
+#history-list { min-height: 240px; }
+#history-pages { flex: 1; align-items: center; justify-content: center; }
+#history-pages > * {
+  display: flex; align-items: center; justify-content: center; height: 30px; padding: 0;
+}
+#history-pages button { width: 36px; }
+.history-counter { min-width: 64px; }
+#history-pages span { line-height: 20px; white-space: nowrap; text-align: center; }
+#history-pages button:disabled { opacity: 0.4; cursor: default; }
+.history-row { height: 40px; display: flex; align-items: center; border-bottom: 1px solid #4d4739; font-size: 14px; }
+.history-row > div { flex: 0 0 20%; min-width: 0; padding: 0 6px; line-height: 18px; max-height: 36px; overflow: hidden; overflow-wrap: break-word; }
+.history-row > div:first-child { flex-basis: 16%; }
+.history-row > div:last-child { flex-basis: 24%; }
+.history-row:nth-child(even) { background: #22211e; }
+.linked-report { cursor: pointer; }
+.linked-report:hover { background: #343127; }
+.history-head { color: #ffd497; background: #2a2720; font-weight: bold; }
+.about-body { padding: 16px 22px 6px; overflow-y: auto; max-height: 540px; }
+.about-body .about-credit { font-size: 14px; color: #ffd497; }
+.about-body p { margin: 0 0 12px; line-height: 1.4; font-size: 15px; color: #d6ceba; }
+.about-section { margin-top: 13px; padding-top: 12px; border-top: 1px solid #4d4739; }
+.about-link {
+  padding: 0; border: 0; background: transparent; color: #ffd497; text-decoration: underline;
+  display: block; width: 100%; text-align: left; font-size: 15px; white-space: normal;
+}
+.about-link-url {
+  display: block; margin-top: 3px; font-size: 13px; line-height: 1.35;
+  word-wrap: break-word; overflow-wrap: anywhere; word-break: break-all;
+}
+.about-link:hover, .about-link:focus { background: transparent; color: #fff0d0; }
+.about-section .about-link + p { margin: 5px 0 0; }
+.about-note p { margin-bottom: 5px; }
+.login-body, .settings-body {
+  flex: 1; min-height: 0; width: 100%;
+  overflow-y: auto; padding: 16px 128px 20px;
+}
+.login-body p { margin: 0 0 12px; line-height: 1.4; color: #d6ceba; font-size: 15px; }
+#login-session {
+  margin-bottom: 12px; padding: 9px 11px; border: 1px solid #67543b;
+  border-left: 3px solid #d3a064; background: #2b251e;
+}
+#login-session.signed-in { border-color: #4e6545; border-left-color: #9fc187; background: #252c22; }
+#login-status { margin: 0 0 2px; color: #f1cb95; font-size: 16px; font-weight: bold; }
+#login-session.signed-in #login-status { color: #c0daa9; }
+#login-message { margin: 0; font-size: 14px; }
+#login-panel footer { margin-top: 0; justify-content: center; }
+#login-panel footer button { margin-left: 5px; margin-right: 5px; }
+#account { margin-right: auto; }
+.toggle-option { padding: 10px 12px; margin: 0 0 16px; border: 1px solid #575142; background: #25241f; }
+.toggle-button { display: flex; align-items: center; width: 100%; min-height: 24px; border: 0; padding: 0; background: transparent; text-align: left; }
+.toggle-button:hover { color: #ffd497; }
+.toggle-button:focus .toggle-box { border-color: #efae5a; }
+.toggle-box {
+  position: relative; flex: 0 0 18px; width: 18px; height: 18px;
+  margin-right: 10px; border: 1px solid #9a9177;
+}
+.toggle-mark {
+  display: none; position: absolute; left: 5px; top: 2px; width: 6px; height: 10px;
+  border-right: 2px solid #fff4de; border-bottom: 2px solid #fff4de; transform: rotate(45deg);
+}
+.toggle-button.checked .toggle-box { background: #a34d1b; border-color: #d37b35; }
+.toggle-button.checked .toggle-mark { display: block; }
+.toggle-option .toggle-note { margin: 5px 0 0 28px; font-size: 13px; line-height: 1.4; color: #c4bba6; }
+#settings-status { font-size: 14px; color: #ffc483; margin: 0; }
+#settings-status.saved { color: #b6d99b; }
+#settings-status:empty { display: none; }
+.settings-body { padding: 0 22px; overflow: hidden; }
+.settings-content { flex: 0 0 auto; padding: 8px 0 0; }
+.settings-body .language-setting { position: relative; z-index: 2; margin-bottom: 7px; }
+.settings-body #language-button { padding: 5px 12px; }
+.settings-pair > div { flex: 1 1 0; min-width: 0; }
+.settings-pair > div + div, .settings-pair > .column + .column { margin-left: 12px; }
+.settings-template-row label { margin-bottom: 4px; }
+.settings-template-row textarea { margin-top: auto; height: 70px; padding: 2px 7px; line-height: 16px; font-size: 13px; overflow-y: auto; }
+.settings-template-actions { display: flex; margin-top: 3px; }
+.settings-template-actions button { flex: 1 1 0; min-width: 0; padding: 2px 5px; font-size: 12px; }
+.settings-template-actions button + button { flex-grow: 1.6; margin-left: 6px; }
+.settings-template-hint { color: #c4bba6; font-size: 13px; margin: 5px 0 8px; }
+.settings-toggles > div { margin-bottom: 0; padding: 5px 9px; }
+.settings-toggles .toggle-button { font-size: 15px; }
+.settings-toggles .toggle-note { margin-top: 2px; }
+#login-panel .settings-footer { flex: 1 0 auto; align-items: center; justify-content: flex-end; padding: 6px 0; }
+#login-panel .settings-footer button { margin: 0 0 0 8px; }
+.settings-footer #settings-status { margin-right: auto; }
+.language-setting { margin: 0 0 16px; }
+#language-button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left;
+}
+.language-arrow {
+  width: 7px; height: 7px; margin: 0 2px 3px 8px; border-right: 1px solid #d6ceba;
+  border-bottom: 1px solid #d6ceba; transform: rotate(45deg);
+}
+#language-options { display: none; position: absolute; top: 100%; left: 0; width: 100%; z-index: 3; background: #25241f; max-height: 152px; overflow-y: auto; border: 1px solid #646051; }
+.language-choice { display: block; width: 100%; border: 0; text-align: left; }
+.language-choice[aria-pressed="true"] { color: #ffe1ab; background: #493925; }
+#send:hover, #login-start:hover { background: #c46728; }
+</style>
+</head>
+<body>
+<section class="panel" id="report-panel" role="dialog" aria-labelledby="title">
+<header>
+  <h1 id="title" data-i18n="reportTitle"></h1>
+  <button class="close" id="close" type="button" data-i18n-aria="close">
+    <span class="close-mark" aria-hidden="true"><span></span><span></span></span>
+  </button>
+</header>
+<form id="report" novalidate>
+  <div class="group">
+    <div class="label" data-i18n="platform"></div>
+    <div class="platform-options">
+      <button class="choice selected" type="button" data-platform="Wargaming Game Center">Wargaming Game Center</button>
+      <button class="choice" type="button" data-platform="Steam">Steam</button>
+    </div>
+  </div>
+  <div class="group">
+    <label for="player" data-i18n="player"></label>
+    <input id="player" maxlength="64" readonly>
+  </div>
+  <div class="row group">
+    <div class="column"><label for="date" data-i18n="date"></label><input id="date" maxlength="10" readonly></div>
+    <div class="column"><label id="time-label" for="time" data-i18n="time"></label><input id="time" maxlength="5"></div>
+  </div>
+  <p id="time-hint" class="hint"></p>
+  <label for="description" data-i18n="description"></label>
+  <textarea id="description" maxlength="4000"></textarea>
+  <div id="replay-state" role="status"></div>
+  <div class="file" id="file"></div>
+  <div id="defer-hint" data-i18n="deferHint"></div>
+  <footer>
+    <button type="button" id="account" data-i18n="account"></button>
+    <button type="button" id="cancel" data-i18n="cancel"></button>
+    <button type="button" id="defer-send" style="display:none" data-i18n="deferSend"></button>
+    <button type="button" id="send" data-i18n="send"></button>
+    <span id="feedback" role="status"></span>
+  </footer>
+</form>
+</section>
+<section class="panel" id="login-panel" role="dialog" aria-labelledby="login-title">
+<header>
+  <h1 id="login-title" data-i18n="managerTitle"></h1>
+  <button id="login-about" type="button" data-i18n="aboutTitle"></button>
+  <button class="close" id="login-close" type="button" data-i18n-aria="close">
+    <span class="close-mark" aria-hidden="true"><span></span><span></span></span>
+  </button>
+</header>
+<nav class="manager-tabs" role="tablist" data-i18n-aria="managerTitle">
+  <button id="manager-account-tab" type="button" role="tab" aria-controls="manager-account" aria-selected="true" data-i18n="historyAccount"></button>
+  <button id="manager-history-tab" type="button" role="tab" aria-controls="manager-history" aria-selected="false" data-i18n="historyTitle"></button>
+  <button id="manager-settings-tab" type="button" role="tab" aria-controls="manager-settings" aria-selected="false" data-i18n="settingsTitle"></button>
+</nav>
+<div id="manager-account" class="login-body" role="tabpanel" aria-labelledby="manager-account-tab">
+  <div id="login-session" role="status">
+    <p id="login-status"></p>
+    <p id="login-message"></p>
+  </div>
+  <p data-i18n="loginInstructions"></p>
+  <div class="toggle-option">
+    <button id="remember" class="toggle-button" type="button" role="checkbox" aria-checked="false" aria-describedby="remember-note">
+      <span class="toggle-box" aria-hidden="true"><span class="toggle-mark"></span></span>
+      <span data-i18n="rememberMe"></span>
+    </button>
+    <p id="remember-note" class="toggle-note" data-i18n="rememberNote"></p>
+  </div>
+  <footer>
+    <button id="login-logout" type="button" data-i18n="signOut"></button>
+    <button id="login-later" type="button" data-i18n="close"></button>
+    <button id="login-start" type="button" data-i18n="signIn"></button>
+  </footer>
+</div>
+<div id="manager-history" class="history-body" role="tabpanel" aria-labelledby="manager-history-tab" tabindex="0">
+  <p id="history-status" role="status"></p>
+  <div id="history-list" role="table" data-i18n-aria="historyTitle" style="display: none">
+    <div class="history-row history-head" role="row">
+      <div role="columnheader" data-i18n="historyDate"></div>
+      <div role="columnheader" data-i18n="player"></div>
+      <div role="columnheader" data-i18n="historyVehicle"></div>
+      <div role="columnheader" data-i18n="historyReason"></div>
+      <div role="columnheader" data-i18n="historyMap"></div>
+    </div>
+    <div id="history-rows" role="rowgroup"></div>
+  </div>
+  <div id="history-pages" style="display:none">
+    <button id="history-prev" type="button"><span>&lt;</span></button>
+    <div class="history-counter"><span id="history-page" aria-live="polite"></span></div>
+    <button id="history-next" type="button"><span>&gt;</span></button>
+  </div>
+</div>
+<div id="manager-settings" class="settings-body" role="tabpanel" aria-labelledby="manager-settings-tab">
+  <div id="settings-content" class="settings-content">
+    <div class="language-setting">
+      <div id="language-label" class="label" data-i18n="settingsLanguage"></div>
+      <button id="language-button" type="button" aria-labelledby="language-label language-current" aria-expanded="false" aria-controls="language-options">
+        <span id="language-current"></span>
+        <span class="language-arrow" aria-hidden="true"></span>
+      </button>
+      <div id="language-options" role="group" aria-labelledby="language-label">
+        <div id="language-options-list"></div>
+      </div>
+    </div>
+    <div class="row settings-pair settings-template-row">
+      <div class="column">
+        <label id="drowning-template-label" for="drowning-template" data-i18n="settingsDrowningTemplate"></label>
+        <textarea id="drowning-template" maxlength="2000" aria-describedby="templates-hint"></textarea>
+        <div class="settings-template-actions">
+        <button id="clear-drowning-template" type="button" aria-labelledby="clear-drowning-template drowning-template-label" data-i18n="settingsClearTemplate"></button>
+          <button id="reset-drowning-template" type="button" aria-labelledby="reset-drowning-template drowning-template-label" data-i18n="settingsResetTemplate"></button>
+      </div>
+      </div>
+      <div class="column">
+        <label id="blocking-template-label" for="blocking-template" data-i18n="settingsBlockingTemplate"></label>
+        <textarea id="blocking-template" maxlength="2000" aria-describedby="templates-hint"></textarea>
+        <div class="settings-template-actions">
+        <button id="clear-blocking-template" type="button" aria-labelledby="clear-blocking-template blocking-template-label" data-i18n="settingsClearTemplate"></button>
+          <button id="reset-blocking-template" type="button" aria-labelledby="reset-blocking-template blocking-template-label" data-i18n="settingsResetTemplate"></button>
+      </div>
+      </div>
+      <div class="column">
+        <label id="crash-template-label" for="crash-template" data-i18n="settingsCrashTemplate"></label>
+        <textarea id="crash-template" maxlength="2000" aria-describedby="templates-hint"></textarea>
+        <div class="settings-template-actions">
+        <button id="clear-crash-template" type="button" aria-labelledby="clear-crash-template crash-template-label" data-i18n="settingsClearTemplate"></button>
+          <button id="reset-crash-template" type="button" aria-labelledby="reset-crash-template crash-template-label" data-i18n="settingsResetTemplate"></button>
+      </div>
+      </div>
+    </div>
+    <p id="templates-hint" class="settings-template-hint" data-i18n="settingsTemplatesHint"></p>
+    <div class="row settings-pair settings-toggles">
+      <div class="toggle-option">
+        <button id="countdown-time" class="toggle-button" type="button" role="checkbox" aria-checked="false" aria-describedby="countdown-hint">
+          <span class="toggle-box" aria-hidden="true"><span class="toggle-mark"></span></span>
+          <span data-i18n="settingsClockRemaining"></span>
+        </button>
+        <p id="countdown-hint" class="toggle-note" data-i18n="settingsClockHint"></p>
+      </div>
+      <div class="toggle-option">
+        <button id="auto-artillery-draft" class="toggle-button" type="button" role="checkbox" aria-checked="false" aria-describedby="auto-artillery-hint">
+          <span class="toggle-box" aria-hidden="true"><span class="toggle-mark"></span></span>
+          <span data-i18n="settingsAutoArtillery"></span>
+        </button>
+        <p id="auto-artillery-hint" class="toggle-note" data-i18n="settingsAutoArtilleryHint"></p>
+      </div>
+    </div>
+  </div>
+  <footer class="settings-footer">
+    <p id="settings-status" role="status"></p>
+    <button id="save-settings" type="button" data-i18n="settingsSave"></button>
+  </footer>
+</div>
+</section>
+<section class="panel" id="about-panel" role="dialog" aria-labelledby="about-title">
+<header>
+  <h1 id="about-title" data-i18n="managerTitle"></h1>
+  <button class="close" id="about-close" type="button" data-i18n-aria="close">
+    <span class="close-mark" aria-hidden="true"><span></span><span></span></span>
+  </button>
+</header>
+<div class="about-body" id="about-body" tabindex="0">
+  <p class="about-credit" data-i18n="aboutCredits"></p>
+  <p data-i18n="aboutHow"></p>
+  <p data-i18n="aboutQueue"></p>
+  <p data-i18n="aboutAccount"></p>
+  <div class="about-section">
+    <button class="about-link" type="button" data-support-link="tickets">
+      <span data-i18n="aboutTicketsLink"></span>
+      <span class="about-link-url"></span>
+    </button>
+    <p data-i18n="aboutTickets"></p>
+  </div>
+  <div class="about-section about-note">
+    <p data-i18n="aboutResponsibility"></p>
+    <button class="about-link" type="button" data-support-link="rules">
+      <span data-i18n="aboutRulesLink"></span>
+      <span class="about-link-url"></span>
+    </button>
+  </div>
+</div>
+<footer>
+  <button id="about-done" type="button" data-i18n="close"></button>
+</footer>
+</section>
+<script type="module" src="coui://gui/gameface/mods/wot_drowning_report/ReportForm.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+[
+  {
+    "type": "Layout",
+    "id": "R.mods.wotDrowningReport.views.ReportForm",
+    "path": "coui://gui/gameface/mods/wot_drowning_report/ReportForm.html",
+    "parameters": {
+      "entrance": "ReportForm",
+      "impl": "gameface"
+    }
+  },
+  {
+    "type": "Layout",
+    "id": "R.mods.wotDrowningReport.views.ReportAbout",
+    "path": "coui://gui/gameface/mods/wot_drowning_report/ReportForm.html",
+    "parameters": {
+      "entrance": "ReportForm",
+      "impl": "gameface"
+    }
+  }
+]

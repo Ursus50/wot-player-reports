@@ -1,16 +1,16 @@
 # WoT Player Reports
 
-**World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.7**
+**World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.8**
 
 [Installation / Instalacja](INSTALL.md) · [Building from source](#odtworzenie-środowiska-i-budowanie) · [Third-party notices](THIRD_PARTY.md)
 
 An unofficial World of Tanks mod for preparing Player Support tickets about suspected intentional drowning, deliberate crashes, pushing and blocking. It matches the replay and lets you review the report in the garage. Each submission needs your confirmation.
 
-**Players:** Use `WoT-Player-Reports-v1.0.7.zip` from the release assets. GitHub’s **Code → Download ZIP** contains source files only. The Windows companion opens an isolated Chromium browser for Wargaming sign-in and fills the support form in the background.
+**Players:** Use `WoT-Player-Reports-v1.0.8.zip` from the [latest release](https://github.com/Ursus50/wot-player-reports/releases/latest). GitHub’s **Code → Download ZIP** contains source files only. The companion uses your supported default Chromium browser or falls back to Microsoft Edge if installed. You can keep Firefox as your default. No separate Python installation is needed.
 
 ## Opis
 
-Wersja 1.0.7 dla WoT EU 2.4.2.2 dodaje do menu gracza w bitwie i w statystykach drużyn podmenu **Zgłoś do WG** z opcjami celowego utopienia, celowego rozbicia oraz wypychania i blokowania pojazdu. Obsługiwane tryby to Bitwy losowe i Linia frontu. Mod dopasowuje powtórkę do bitwy i gracza. Otwiera w grze formularz z platformą, nickiem, datą, czasem i opisem zawierającym nazwę pojazdu. Po kliknięciu **Wyślij zgłoszenie** przekazuje poprawione dane i powtórkę do formularza Wsparcia Gracza w przeglądarce działającej w tle. Gdy Wargaming potwierdzi przyjęcie zgłoszenia, gra pokaże krótkie powiadomienie w prawym dolnym rogu.
+Wersja 1.0.8 dla WoT EU 2.4.2.2 dodaje do menu gracza w bitwie i w statystykach drużyn podmenu **Zgłoś do WG** z opcjami celowego utopienia, celowego rozbicia oraz wypychania i blokowania pojazdu. Obsługiwane tryby to Bitwy losowe i Linia frontu. Mod dopasowuje powtórkę do bitwy i gracza. Otwiera w grze formularz z platformą, nickiem, datą, czasem i opisem zawierającym nazwę pojazdu. Po kliknięciu **Wyślij zgłoszenie** przekazuje poprawione dane i powtórkę do formularza Wsparcia Gracza w przeglądarce działającej w tle. Gdy Wargaming potwierdzi przyjęcie zgłoszenia, gra pokaże krótkie powiadomienie w prawym dolnym rogu.
 
 Przy zapamiętanej sesji mod otwiera formularz Wsparcia w tle, gdy sprawdzasz szkic. Przycisk **Wyślij zgłoszenie** rozpoczyna wysyłkę od razu.
 
@@ -20,9 +20,9 @@ W **Ustawieniach moda** możesz edytować opisy utopienia, rozbicia i wypychania
 
 ## Instalacja
 
-Do gry pobierz `WoT-Player-Reports-v1.0.7.zip` z sekcji **Releases**. Opcja **Code → Download ZIP** pobiera tylko źródła.
+Do gry pobierz `WoT-Player-Reports-v1.0.8.zip` z sekcji **Releases**. Opcja **Code → Download ZIP** pobiera tylko źródła.
 
-Zamknij grę. Skopiuj folder `mods` z ZIP-a do katalogu WoT, w którym jest `version.xml`, i połącz go z istniejącym folderem `mods`. Paczka zawiera gotowy program i potrzebne biblioteki. Wymaga 64-bitowego Windows i domyślnej przeglądarki opartej na Chromium. Przy aktualizacji przenieś starszy plik `wot.player_reports_*.wotmod` lub `wot.drowning_report_*.wotmod` poza folder moda. Szczegóły są w [INSTALL.md](INSTALL.md).
+Zamknij grę. Skopiuj folder `mods` z ZIP-a do katalogu WoT, w którym jest `version.xml`, i połącz go z istniejącym folderem `mods`. Paczka zawiera gotowy program i potrzebne biblioteki. Wymaga 64-bitowego Windows oraz zainstalowanego Microsoft Edge lub obsługiwanej domyślnej przeglądarki opartej na Chromium. Nie musisz instalować Pythona. Przy aktualizacji przenieś starszy plik `wot.player_reports_*.wotmod` lub `wot.drowning_report_*.wotmod` poza folder moda. Szczegóły są w [INSTALL.md](INSTALL.md).
 
 ## Pierwsze uruchomienie
 
@@ -53,7 +53,7 @@ Mod szyfruje kolejkę przez Windows DPAPI w pliku `%LOCALAPPDATA%\WoTDrowningRep
 
 Przed załączeniem program sprawdza kopię nagrania i porównuje jej SHA-256 z powtórką wybraną przy tworzeniu szkicu. Jeśli plik się zmieni, otwórz nowy szkic.
 
-Mod otwiera tymczasowe, odizolowane okno domyślnej przeglądarki Chromium, na przykład Chrome, Edge, Brave lub Vivaldi. Hasło i kod 2FA wpisujesz na stronie Wargaming.
+Mod otwiera osobne, tymczasowe okno domyślnej przeglądarki, jeśli ją obsługuje (Chrome, Edge, Brave, Opera, Vivaldi lub Chromium). Jeśli masz ustawionego Firefoksa lub mod nie wykryje obsługiwanej przeglądarki domyślnej dla HTTPS, automatycznie użyje zainstalowanego Microsoft Edge. Ustawienia Windows pozostają bez zmian. Hasło i kod 2FA wpisujesz na stronie Wargaming.
 
 - Z włączonym **Zapamiętaj mnie** sesja jest zaszyfrowana przez Windows DPAPI dla bieżącego użytkownika i zapisana w `%LOCALAPPDATA%\WoTDrowningReport\session.dpapi`.
 - Odznaczenie opcji po zalogowaniu usuwa zapisaną kopię i zachowuje sesję w pamięci do zamknięcia gry. Ponowne zaznaczenie zapisuje ją bez ponownego logowania. Po błędzie sprawdź stan pola.
@@ -62,8 +62,6 @@ Mod otwiera tymczasowe, odizolowane okno domyślnej przeglądarki Chromium, na p
 Mod zachowuje ciasteczka dla strony Wsparcia i logowania Wargaming. Pomija pamięć stron `localStorage` i `sessionStorage`. Zapis ze starszej wersji jest ograniczany przy odczycie, a przy kolejnym zapisie zostanie zastąpiony.
 
 Historia i kolejka korzystają z DPAPI bieżącego użytkownika Windows. Przy odczycie mod szyfruje prawidłowe starsze wpisy danego konta. Starsza wersja moda nie odczyta zaszyfrowanych wpisów. Nazwy plików nadal zawierają identyfikatory. Preferencje, indeks powtórek i tymczasowe pliki otwartego szkicu pozostają jawne. Program działający z Twoimi uprawnieniami Windows może odczytać dane chronione DPAPI.
-
-Firefox nie udostępnia obsługiwanego przez tę integrację odizolowanego połączenia z przeglądarką.
 
 Jeśli wynik wysyłki jest nieznany, sprawdź **Moje zgłoszenia** w portalu. Lokalny znacznik próby jest w `%LOCALAPPDATA%\WoTDrowningReport`.
 
@@ -81,9 +79,9 @@ Kliknij podświetlony wiersz, aby otworzyć zgłoszenie na stronie WG. Mod użyj
 - `companion.py` obsługuje lokalną historię i kolejkę bez ładowania biblioteki Playwright.
 - `report.py` przygotowuje dane i obsługuje polski formularz Wargaming w tle. Wynik wysyłki pojawia się w powiadomieniach WoT.
 - `session.py` szyfruje lokalne dane przez Windows DPAPI.
-- `dist\WoT-Player-Reports-v1.0.7.zip` zawiera gotowy folder `mods` i instrukcję instalacji.
+- `dist\WoT-Player-Reports-v1.0.8.zip` zawiera gotowy folder `mods` i instrukcję instalacji.
 
-Obok ZIP-a powstaje plik z końcówką `.zip.sha256`. Aby sprawdzić integralność pobranego pliku, porównaj pierwszy ciąg znaków z wynikiem polecenia `Get-FileHash .\dist\WoT-Player-Reports-v1.0.7.zip -Algorithm SHA256`. Suma kontrolna nie potwierdza tożsamości wydawcy.
+Obok ZIP-a powstaje plik z końcówką `.zip.sha256`. Aby sprawdzić integralność pobranego pliku, porównaj pierwszy ciąg znaków z wynikiem polecenia `Get-FileHash .\dist\WoT-Player-Reports-v1.0.8.zip -Algorithm SHA256`. Suma kontrolna nie potwierdza tożsamości wydawcy.
 
 ## Odtworzenie środowiska i budowanie
 
@@ -96,6 +94,6 @@ py -3.14 -m venv .venv
 
 Zależności i ich licencje opisuje [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Wydanie 1.0.7 zbudowano z 64-bitowym Pythonem 3.14.11 dla Windows. Kompilator Python 2.7 tworzy paczkę klienta WoT, a PyInstaller pakuje program pomocniczy wraz ze środowiskiem Python 3. Skrypt pobiera oficjalne wydania zależności do gry i weryfikuje ich sumy SHA-256.
+Wydanie 1.0.8 zbudowano z 64-bitowym Pythonem 3.14.11 dla Windows. Kompilator Python 2.7 tworzy paczkę klienta WoT, a PyInstaller pakuje program pomocniczy wraz ze środowiskiem Python 3. Skrypt pobiera oficjalne wydania zależności do gry i weryfikuje ich sumy SHA-256.
 
 Po aktualizacji WoT sprawdź wersję w `version.xml` i kompatybilność moda z nowym klientem przed wydaniem kolejnej paczki. Po uruchomieniu gry wpis `[WoT Player Reports] Battle and post-battle menu hooks installed` w `game.log` potwierdza podpięcie menu.

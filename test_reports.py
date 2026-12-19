@@ -131,6 +131,64 @@ class TicketViewTests(unittest.TestCase):
             launch.assert_not_called()
 
 
+class BrowserTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.edge = self.root / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+        self.edge.parent.mkdir(parents=True)
+        self.edge.touch()
+        self.enterContext(patch.dict(os.environ, {"ProgramFiles(x86)": str(self.root)}, clear=True))
+        self.open_key = self.enterContext(patch.object(browser.winreg, "OpenKey"))
+        self.query = self.enterContext(patch.object(browser.winreg, "QueryValueEx"))
+
+    def configure(self, program, command):
+        self.query.side_effect = [(program, 1), (command, 1)]
+
+    def test_supported_default_wins(self):
+        for name in browser.CHROMIUM_EXECUTABLES:
+            with self.subTest(name=name):
+                exe = self.root / "My Browser" / name
+                exe.parent.mkdir(exist_ok=True)
+                exe.touch()
+                self.configure("OperaStable" if name == "launcher.exe" else "Browser",
+                               f'"%ProgramFiles(x86)%\\My Browser\\{name}" "%1"')
+                self.assertEqual(browser.default_browser(), exe)
+
+    def test_firefox_uses_edge_in_both_modes(self):
+        firefox = self.root / "firefox.exe"
+        firefox.touch()
+        for hidden in (True, False):
+            self.configure("FirefoxURL", f'"{firefox}" -url "%1"')
+            chromium = Mock()
+            browser.launch_browser(NS(chromium=chromium), headless=hidden)
+            chromium.launch.assert_called_once_with(
+                executable_path=self.edge, headless=hidden, chromium_sandbox=True)
+
+    def test_missing_https_choice_checks_each_installation_folder(self):
+        self.open_key.side_effect = FileNotFoundError
+        for variable in ("ProgramFiles(x86)", "ProgramFiles", "ProgramW6432", "LOCALAPPDATA"):
+            with self.subTest(variable=variable), patch.dict(os.environ, {variable: str(self.root)}, clear=True):
+                self.assertEqual(browser.default_browser(), self.edge)
+
+    def test_broken_default_uses_edge(self):
+        for program, command in (("ChromeHTML", f'"{self.root / "chrome.exe"}" "%1"'),
+                                 ("Browser", "chrome.exe"), ("Browser", 42),
+                                 ("Browser", ""), (None, None)):
+            with self.subTest(program=program, command=command):
+                self.configure(program, command)
+                self.assertEqual(browser.default_browser(), self.edge)
+
+    def test_no_supported_browser_does_not_search_path_or_launch(self):
+        self.open_key.side_effect = FileNotFoundError
+        chromium = Mock()
+        env = {"ProgramFiles": ".", "PATH": str(self.edge.parent)}
+        with patch.dict(os.environ, env, clear=True), self.assertRaises(browser.UnsupportedDefaultBrowser):
+            browser.launch_browser(NS(chromium=chromium), headless=False)
+        chromium.launch.assert_not_called()
+
+
 class BuildTests(unittest.TestCase):
     def test_only_pinned_https_downloads(self):
         url, digest = next(iter(build.DEPENDENCIES.values()))

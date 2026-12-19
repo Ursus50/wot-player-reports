@@ -12,7 +12,7 @@ from urllib.request import HTTPRedirectHandler, build_opener
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "1.0.7"
+VERSION = "1.0.8"
 MOD_ID = "wot.player_reports"
 GAME_VERSION = "2.4.2.2"
 COMPANION_NAME = "wot-report"

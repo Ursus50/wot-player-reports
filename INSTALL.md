@@ -1,7 +1,11 @@
-WoT Player Reports 1.0.7
-World of Tanks EU 2.4.2.2  |  Windows 64-bit  |  Chrome, Edge, Brave, Vivaldi
+WoT Player Reports 1.0.8
+World of Tanks EU 2.4.2.2  |  Windows 64-bit
 
 POLSKI
+
+Nie musisz instalować Pythona. Mod używa obsługiwanej przeglądarki
+domyślnej (np. Chrome, Edge, Brave lub Vivaldi). Jeśli jej nie wykryje,
+użyje zainstalowanego Microsoft Edge. Firefox może pozostać domyślny.
 
 1. Zamknij grę i rozpakuj ZIP.
 2. Skopiuj cały folder mods do katalogu WoT, obok pliku version.xml.
@@ -21,6 +25,10 @@ wersji bibliotek. Jeśli masz paczkę modów, zostaw po jednej zgodnej kopii
 Gameface i ModsList API w aktywnym folderze gry.
 
 ENGLISH
+
+No separate Python installation is needed. The mod uses a supported
+default browser (such as Chrome, Edge, Brave or Vivaldi). If none is
+detected, it uses Microsoft Edge if installed. Firefox can stay the default.
 
 1. Close the game and extract the ZIP.
 2. Copy the entire mods folder into your WoT folder, next to version.xml.

@@ -2,6 +2,8 @@
 
 **World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.8**
 
+**[Watch the mod in action on YouTube / Zobacz mod w akcji na YouTube](https://www.youtube.com/watch?v=KNdEtRlQLS8)**
+
 [Installation / Instalacja](INSTALL.md) · [Building from source](#odtworzenie-środowiska-i-budowanie) · [Third-party notices](THIRD_PARTY.md)
 
 An unofficial World of Tanks mod for preparing Player Support tickets about suspected intentional drowning, deliberate crashes, pushing and blocking. It matches the replay and lets you review the report in the garage. Each submission needs your confirmation.

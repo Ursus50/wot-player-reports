@@ -2,6 +2,8 @@
 
 **World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.8**
 
+https://github.com/user-attachments/assets/92270535-f10d-4c73-9ec0-b79284ed6d91
+
 **[Watch the mod in action on YouTube / Zobacz mod w akcji na YouTube](https://www.youtube.com/watch?v=KNdEtRlQLS8)**
 
 [Installation / Instalacja](INSTALL.md) · [Building from source](#odtworzenie-środowiska-i-budowanie) · [Third-party notices](THIRD_PARTY.md)

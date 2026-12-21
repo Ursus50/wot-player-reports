@@ -14,7 +14,7 @@ import shutil
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as BrowserError, expect, sync_playwright
 from browser import UnsupportedDefaultBrowser, launch_browser
@@ -38,16 +38,12 @@ from replay import (
 )
 from session import forget_session, protect_json, read_session, save_session, unprotect_json
 from wot_drowning_report_history import DATA, save_confirmed_report
-from wot_drowning_report_status import ReportStatus, tickets_url, valid_ticket_id
+from wot_drowning_report_status import ReportStatus, support_language, tickets_url, valid_ticket_id
+from support_locale import COOKIE_PATHS, calendar_month, form_url, portal_language, sign_in_url
 
-FORM_URL = "https://wargaming.net/support/pl/products/wot/help/29691/29692/29698/29701/"
-SIGN_IN_URL = "https://wargaming.net/id/signin/?" + urlencode({"next": FORM_URL})
-ORIGIN = "https://wargaming.net"
 SESSION = DATA / "session.dpapi"
 REPLAY_INDEX = DATA / "replay-index-v1.json"
 TITLE = "WoT Player Reports"
-MONTHS = ("sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru")
-
 
 PLATFORMS = ("Wargaming Game Center", "Steam")
 
@@ -67,8 +63,11 @@ def replay_digest(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
-def prepare_draft(incident):
-    catalog = json.loads(Path(__file__).with_name("locales").joinpath("pl.json").read_text(encoding="utf-8"))
+def prepare_draft(incident, language="en"):
+    locales = Path(__file__).with_name("locales")
+    if not re.fullmatch("[a-z]{2}", language) or not (locales / f"{language}.json").is_file():
+        language = "en"
+    catalog = json.loads((locales / f"{language}.json").read_text(encoding="utf-8"))
     suffix = "WithVehicle" if incident.vehicle else "WithoutVehicle"
     prefix = {BLOCKING: "blocking", CRASH: "crash"}.get(incident.category, "description")
     template = prefix + suffix
@@ -174,7 +173,7 @@ def _support_cookie(cookie):
     if cookie.get("domain") not in {"wargaming.net", ".wargaming.net"}:
         return False
     path = cookie.get("path", "/")
-    if not path or not any(urlsplit(url).path.startswith(path) for url in (FORM_URL, SIGN_IN_URL)):
+    if not path or not any(allowed.startswith(path) for allowed in COOKIE_PATHS):
         return False
     name = cookie.get("name", "").lower()
     return bool(name) and not name.startswith(("_ga", "_gid", "_gcl_", "_fbp", "_ym_", "_clck", "_clsk"))
@@ -186,9 +185,9 @@ def _support_storage(storage):
 
 
 def session_state(page):
-    ensure_support_page(page)
+    language = ensure_support_page(page, form_only=True)
     # Support also checks the Wargaming sign-in path during session renewal.
-    cookies = page.context.cookies([FORM_URL, SIGN_IN_URL])
+    cookies = page.context.cookies([form_url(language), sign_in_url(language)])
     return _session_data({"storage": {"cookies": cookies}})
 
 
@@ -226,27 +225,18 @@ def browser_page(state=None, *, headless=True):
             browser.close()
 
 
-def support_url(url):
-    parts = urlsplit(url)
-    return (
-        parts.scheme == "https"
-        and parts.netloc == "wargaming.net"
-        and parts.path.startswith("/support/pl/products/wot/")
-    )
-
-
-def login(expected_account_id=None):
+def login(expected_account_id=None, language="en"):
     # The visible browser is isolated and Playwright uses a private pipe.
     with sync_playwright() as playwright:
         browser = launch_browser(playwright, headless=False)
         page = None
         try:
-            context = browser.new_context(accept_downloads=False)
+            context = browser.new_context(accept_downloads=False, locale=support_language(language))
             page = context.new_page()
-            page.goto(SIGN_IN_URL, wait_until="domcontentloaded")
-            page.wait_for_url(support_url, timeout=600_000, wait_until="domcontentloaded")
-            open_ticket(page)
-            form, _ = ticket_form(page)
+            page.goto(sign_in_url(language), wait_until="domcontentloaded")
+            page.wait_for_url(lambda url: bool(portal_language(url)), timeout=600_000, wait_until="domcontentloaded")
+            open_ticket(page, language)
+            form = ticket_form(page)
             account_id = require_support_account(page, form, expected_account_id)
             state = session_state(page)
         except BrowserError:
@@ -258,24 +248,25 @@ def login(expected_account_id=None):
 
     # Keep the previous snapshot until the replacement opens Support headlessly.
     with browser_page(state) as page:
-        open_ticket(page)
-        form, _ = ticket_form(page)
+        open_ticket(page, language)
+        form = ticket_form(page)
         require_support_account(page, form, account_id)
         return session_state(page)
 
 
-def ensure_support_page(page):
-    if support_url(page.url):
-        return
+def ensure_support_page(page, *, form_only=False):
+    language = portal_language(page.url, form_only=form_only)
+    if language:
+        return language
     parts = urlsplit(page.url)
     if parts.scheme == "https" and parts.netloc == "wargaming.net" and parts.path.startswith("/id/"):
         raise SessionRequired("Sesja Wargaming wymaga logowania.")
     raise ValueError("Wargaming opuścił stronę Wsparcia Gracza.")
 
 
-def open_ticket(page):
-    page.goto(FORM_URL, wait_until="domcontentloaded")
-    ensure_support_page(page)
+def open_ticket(page, language):
+    page.goto(form_url(language), wait_until="domcontentloaded")
+    ensure_support_page(page, form_only=True)
     create = page.locator('button[data-msgid="Create Ticket"]')
     create.wait_for()
     cookies = page.locator("#onetrust-reject-all-handler")
@@ -285,14 +276,13 @@ def open_ticket(page):
 
 
 def ticket_form(page):
-    send_name = re.compile(r"^Wyślij zgłoszenie$", re.I)
-    form = page.locator("form").filter(has=page.get_by_role("button", name=send_name))
-    login_prompt = page.get_by_text(re.compile("musisz się zalogować", re.I))
+    form = page.locator("form:has(textarea.field-comment_textarea)")
+    login_prompt = page.locator('.assistance_controls a[data-msgid="Log in"]')
     form.or_(login_prompt).first.wait_for()
-    ensure_support_page(page)
+    ensure_support_page(page, form_only=True)
     if login_prompt.is_visible():
-        raise SessionRequired("Sesja Wargaming wymaga logowania.")
-    return form, send_name
+        raise SessionRequired("Wargaming sign-in required.")
+    return form
 
 
 def require_support_account(page, form, expected_account_id, *, ticket_url=None):
@@ -327,28 +317,27 @@ def require_support_account(page, form, expected_account_id, *, ticket_url=None)
 
 
 def ticket_controls(page):
-    form, send_name = ticket_form(page)
-    editor = form.locator("textarea:visible")
+    form = ticket_form(page)
+    # These field IDs are shared across the EU translations of this category.
+    editor = form.locator("textarea.field-comment_textarea:visible")
     attachment = form.locator('input[type="file"]')
-    send = form.get_by_role("button", name=send_name)
-    player = form.get_by_label(re.compile("Nick gracza, którego chcesz zgłosić", re.I))
-    moment = form.get_by_label(re.compile("podaj minutę bitwy", re.I))
+    send = form.locator('button[type="submit"]')
+    player = form.locator("input#field_647")
+    moment = form.locator("input#field_49")
     platform = form.locator(".field-select_search")
     calendar = form.locator(".field-date_input")
-    if any(control.count() != 1 for control in (editor, attachment, send, player, moment, platform, calendar)):
+    controls = (editor, attachment, send, player, moment, platform, calendar,
+                form.locator('label[for="field_670"]'), form.locator('label[for="field_29"]'))
+    if any(control.count() != 1 for control in controls):
         raise ValueError("Nie udało się jednoznacznie rozpoznać pól formularza Wargaming.")
     return form, editor, attachment, send, player, moment
 
 
-def choose_date(form, incident_date):
+def choose_date(form, incident_date, language):
     form.locator(".field-date_input").click()
     calendar = form.locator(".field-date_calendar")
     header = calendar.locator(".field-date_calendar-header-month")
-    month_pattern = re.compile(r"^\s*(\S+)\s+(\d{4})\s*$")
-    current = month_pattern.match(header.inner_text())
-    if current is None or current[1].lower().rstrip(".") not in MONTHS:
-        raise ValueError("Nie udało się odczytać miesiąca w formularzu Wargaming.")
-    year, month = int(current[2]), MONTHS.index(current[1].lower().rstrip(".")) + 1
+    year, month = calendar_month(header.inner_text(), language)
     steps = (year - incident_date.year) * 12 + month - incident_date.month
     if steps < 0 or incident_date > date.today():
         raise ValueError("Data zgłoszenia jest poza zakresem formularza.")
@@ -357,9 +346,8 @@ def choose_date(form, incident_date):
         if "field-date_calendar-button__disabled" in (previous.get_attribute("class") or ""):
             raise ValueError("Data powtórki jest poza zakresem formularza.")
         previous.dispatch_event("click")
-    expected_month = MONTHS[incident_date.month - 1]
-    if not re.fullmatch(rf"{expected_month}\.?\s+{incident_date.year}", header.inner_text().strip(), re.I):
-        raise ValueError("Kalendarz nie przeszedł do miesiąca zdarzenia.")
+    if calendar_month(header.inner_text(), language) != (incident_date.year, incident_date.month):
+        raise ValueError("Unexpected Support calendar month.")
     day = calendar.locator(".field-date_cell__day:not(.field-date_cell__disabled)").filter(
         has_text=re.compile(rf"^{incident_date.day}$")
     )
@@ -377,13 +365,13 @@ def fill_details(page, incident):
     moment.fill(incident.time)
     editor.fill(incident.description)
     choose_platform(form, incident.platform)
-    choose_date(form, incident.date)
+    choose_date(form, incident.date, ensure_support_page(page, form_only=True))
     return form, attachment, send
 
 
 def fill_ticket(page, incident):
     form, attachment, send = fill_details(page, incident)
-    ensure_support_page(page)
+    ensure_support_page(page, form_only=True)
     attachment.set_input_files(str(incident.replay))
     tag = form.locator(".file-tag").and_(form.get_by_title(incident.replay.name, exact=True))
     completed = tag.locator(".file-tag_check-mark__completed")
@@ -439,9 +427,9 @@ def near_submission(timestamp, sent_at):
     return observed.tzinfo is not None and abs((observed - sent_at).total_seconds()) <= 60
 
 
-def find_submitted_ticket(page, draft, sent_at, account_id):
+def find_submitted_ticket(page, draft, sent_at, account_id, language):
     """Read the Support portal only when the confirmation did not identify the ticket."""
-    base = ORIGIN + "/support/pl/products/wot/my-tickets/"
+    base = tickets_url(language)
     try:
         page.goto(base, wait_until="domcontentloaded", timeout=6000)
         links = page.locator(".tickets-list_item a.ticket")
@@ -535,7 +523,8 @@ def _record_receipt(page, marker, draft, incident, responses):
         return
     if ticket_id:
         return
-    ticket_id = find_submitted_ticket(page, draft, sent_at.astimezone(), incident.replay_account_id)
+    ticket_id = find_submitted_ticket(page, draft, sent_at.astimezone(), incident.replay_account_id,
+                                      portal_language(page.url))
     if ticket_id:
         try:
             save_confirmed_report(marker, dict(details, ticketId=ticket_id))
@@ -543,13 +532,13 @@ def _record_receipt(page, marker, draft, incident, responses):
             print(f"Could not save the ticket link: {type(exc).__name__}", file=sys.stderr)
 
 
-def submit(draft, marker, incident, temporary_state=None, *, ready_page=None):
+def submit(draft, marker, incident, temporary_state=None, *, language="en", ready_page=None):
     expected_account_id = incident.replay_account_id
     context = browser_page(temporary_state) if ready_page is None else nullcontext(ready_page)
     with context as page:
         if ready_page is None:
-            open_ticket(page)
-        form, _ = ticket_form(page)
+            open_ticket(page, language)
+        form = ticket_form(page)
         require_support_account(page, form, expected_account_id)
         refreshed = session_state(page)
         if temporary_state is None:
@@ -558,6 +547,7 @@ def submit(draft, marker, incident, temporary_state=None, *, ready_page=None):
             send_session_to_game(refreshed)
         send = fill_ticket(page, draft)
         require_support_account(page, form, expected_account_id)
+        ensure_support_page(page, form_only=True)
         responses = _send_once(page, send, marker)
         _record_receipt(page, marker, draft, incident, responses)
     return ReportStatus.SENT
@@ -649,7 +639,7 @@ def _submission_marker(arena, account):
 
 def _read_approved_draft(args, incident, partial):
     if not args.draft_file:
-        return prepare_draft(incident)
+        return prepare_draft(incident, args.language)
     data = json.loads(args.draft_file.read_text(encoding="utf-8"))
     if data.get("waiting") or (partial and data.get("deferred")):
         raise NoCompleteReplay("Waiting for full replay.")
@@ -672,7 +662,7 @@ def report(args, temporary_state=None, *, ready_page=None):
         marker = _submission_marker(args.arena, incident.target_account)
 
     if args.prepare_file:
-        data = _waiting_draft(live, args.category) if incident is None else prepare_draft(incident)
+        data = _waiting_draft(live, args.category) if incident is None else prepare_draft(incident, args.language)
         if partial:
             data["partial"] = True
         args.prepare_file.write_text(json.dumps(data), encoding="utf-8")
@@ -686,7 +676,7 @@ def report(args, temporary_state=None, *, ready_page=None):
         if data.get("replayHash") != replay_digest(snapshot.replay):
             raise NoCompleteReplay("Recording changed since the draft was opened.")
         return submit(replace(draft, replay=snapshot.replay), marker, snapshot, temporary_state,
-                      ready_page=ready_page)
+                      language=args.language, ready_page=ready_page)
 
 
 def preload_report(args):
@@ -706,7 +696,7 @@ def preload_report(args):
     with browser_page(initial_session) as page:
         if confirmation.is_set() and command != b"S":
             return ReportStatus.CANCELLED
-        open_ticket(page)
+        open_ticket(page, args.language)
         ticket_form(page)
         if not confirmation.wait(45) or command != b"S":
             return ReportStatus.CANCELLED
@@ -749,7 +739,7 @@ def run_login(args):
             if args.command == "logout":
                 forget_session(SESSION)
                 return ReportStatus.SIGNED_OUT
-            state = login(args.game_account)
+            state = login(args.game_account, args.language)
             if state is None:
                 return ReportStatus.CANCELLED
             if args.temporary:
@@ -847,13 +837,13 @@ def run_command(args):
     if args.command == "verify":
         try:
             with single_instance(), browser_page() as page:
-                open_ticket(page)
+                open_ticket(page, args.language)
                 form, *_ = ticket_controls(page)
                 require_support_account(page, form, None)
-            print("Sesja działa. Rozpoznano konto i pola zgłoszenia Wargaming.")
+            print("Verified the Wargaming account and Support form.")
             return 0
         except (ValueError, BrowserError, OSError) as exc:
-            print(f"Weryfikacja sesji: {type(exc).__name__}", file=sys.stderr)
+            print(f"Session check failed: {type(exc).__name__}", file=sys.stderr)
             return 1
     try:
         if args.command == "view-ticket":

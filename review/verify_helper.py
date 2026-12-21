@@ -1,4 +1,4 @@
-"""Verify the v1.0.8 release against a local source tree. No downloads or game access."""
+"""Verify the v1.0.9 release against a local source tree. No downloads or game access."""
 
 import argparse
 import json
@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 REVIEW = Path(__file__).resolve().parent
-REFERENCE = json.loads((REVIEW / "manifest-v1.0.8.json").read_text(encoding="utf-8"))
+REFERENCE = json.loads((REVIEW / "manifest-v1.0.9.json").read_text(encoding="utf-8"))
 
 
 def check(ok, label):
@@ -108,10 +108,10 @@ def build_and_compare(source, archive):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "archive", type=Path, help="Original WoT Player Reports v1.0.8 release ZIP"
+        "archive", type=Path, help="Original WoT Player Reports v1.0.9 release ZIP"
     )
     parser.add_argument(
-        "--source", type=Path, default=REVIEW.parent, help="Root of the v1.0.8 sources"
+        "--source", type=Path, default=REVIEW.parent, help="Root of the v1.0.9 sources"
     )
     parser.add_argument(
         "--hash-only",
@@ -126,7 +126,7 @@ def main():
         exe = archive.read(REFERENCE["executable"])
         verify_digest(exe, REFERENCE["exe_sha256"], "shipped EXE")
         check(len(exe) == REFERENCE["exe_bytes"], "EXE length")
-        print("PASS: release ZIP and EXE SHA-256 match v1.0.8")
+        print("PASS: release ZIP and EXE SHA-256 match v1.0.9")
         if not args.hash_only:
             build_and_compare(args.source, archive)
 

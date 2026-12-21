@@ -20,7 +20,7 @@ from gui.impl.gen import R
 from gui.impl.pub import ViewImpl, WindowImpl
 from gui.mods.wot_drowning_report_cache import HistoryCache
 from gui.mods.wot_drowning_report_i18n import CATALOGS
-from gui.mods.wot_drowning_report_status import ReportStatus as Status, tickets_url, valid_ticket_id
+from gui.mods.wot_drowning_report_status import ReportStatus as Status, support_language, tickets_url, valid_ticket_id
 from gui.mods.wot_drowning_report_queue import (
     QueuedBattleReport, QueueWriter, RETRY_DELAYS, expired_entries, next_pending, pending_entries, queue_name,
     replacement_candidate,
@@ -212,7 +212,7 @@ def _mark_intro_seen():
 
 
 def _support_links():
-    rules_language = 'pl' if _language == 'pl' else 'en'
+    rules_language = support_language(_language)
     return {
         'tickets': tickets_url(_language),
         'rules': 'https://legal.wargaming.net/{}/user-documents/game-rules/game-rules-wot-wotc-wowp/view/'.format(rules_language),
@@ -417,6 +417,7 @@ class ReportWindow(WindowImpl):
             except (OSError, IOError):
                 traceback.print_exc()
             else:
+                _cancel_preload()
                 _language = language
                 _refresh_manager_label()
                 error = None
@@ -621,7 +622,7 @@ def _start_login(event):
     _close_login()
     try:
         mode = '--remember' if remember else '--temporary'
-        args = ['login', '--in-game', '--game-account', str(account_id), mode]
+        args = ['login', '--in-game', '--game-account', str(account_id), '--language', _language, mode]
         _login_process = _spawn(args, capture=not remember)
         if remember:
             _poll(_login_process, _login_done)
@@ -761,7 +762,7 @@ def _report_args(request, option):
     args = [
         'report', '--arena', request.arena, '--account', request.account,
         '--game-account', str(request.game_account), '--category', request.category,
-        '--vehicle', str(request.vehicle_cd), option, request.path,
+        '--vehicle', str(request.vehicle_cd), '--language', _language, option, request.path,
     ]
     if request.live_path is not None:
         args += ['--live-file', request.live_path]

@@ -1,4 +1,4 @@
-WoT Player Reports 1.0.8
+WoT Player Reports 1.0.9
 World of Tanks EU 2.4.2.2  |  Windows 64-bit
 
 POLSKI
@@ -14,6 +14,8 @@ użyje zainstalowanego Microsoft Edge. Firefox może pozostać domyślny.
 4. W garażu otwórz Listę modyfikacji → WoT Player Reports.
    Zaloguj się na stronie Wargaming kontem używanym w grze.
    Polski wybierzesz w Mod settings → Mod language.
+   Dla języków spoza listy 11 obsługiwanych przez integrację z WG
+   otworzy się angielski formularz. Język szkicu pozostanie bez zmian.
 
 Po instalacji kliknij gracza prawym przyciskiem i wybierz „Zgłoś do WG”.
 Przed wysłaniem sprawdź szkic i czas zdarzenia.
@@ -35,7 +37,10 @@ detected, it uses Microsoft Edge if installed. Firefox can stay the default.
    Merge the folders. Both 2.4.2.2 and configs are required.
 3. Start the game through the launcher. Enable recording of all replays.
 4. In the garage, open Modifications List → WoT Player Reports.
-   Sign in on the Wargaming website with the account you use in the game.
+   Choose Mod settings → Mod language, then sign in on the Wargaming
+   website with the account you use in the game. The mod uses the English
+   portal for languages outside the 11 supported by the integration.
+   The draft stays in your chosen language.
 
 Right-click a player and select “Report to WG”. Check the draft and
 the incident time before sending.

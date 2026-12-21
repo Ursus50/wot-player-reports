@@ -1,6 +1,6 @@
 # WoT Player Reports
 
-**World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.8**
+**World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.9**
 
 https://github.com/user-attachments/assets/92270535-f10d-4c73-9ec0-b79284ed6d91
 
@@ -10,11 +10,15 @@ https://github.com/user-attachments/assets/92270535-f10d-4c73-9ec0-b79284ed6d91
 
 An unofficial World of Tanks mod for preparing Player Support tickets about suspected intentional drowning, deliberate crashes, pushing and blocking. It matches the replay and lets you review the report in the garage. Each submission needs your confirmation.
 
-**Players:** Use `WoT-Player-Reports-v1.0.8.zip` from the [latest release](https://github.com/Ursus50/wot-player-reports/releases/latest). GitHub’s **Code → Download ZIP** contains source files only. The companion uses your supported default Chromium browser or falls back to Microsoft Edge if installed. You can keep Firefox as your default. No separate Python installation is needed.
+**Players:** Use `WoT-Player-Reports-v1.0.9.zip` from the [latest release](https://github.com/Ursus50/wot-player-reports/releases/latest). GitHub’s **Code → Download ZIP** contains source files only. The companion uses your supported default Chromium browser or falls back to Microsoft Edge if installed. You can keep Firefox as your default. No separate Python installation is needed.
+
+## EU Player Support
+
+Choose **Mod settings → Mod language**. The report form and My Tickets use Czech, English, French, German, Hungarian, Italian, Polish, Russian, Spanish, Turkish or Ukrainian when selected. The other 13 mod languages open the English portal. The draft stays in your selected language. Custom templates and manual edits are preserved.
 
 ## Building from source
 
-For **WGMods review of v1.0.8**, start with [the Windows helper guide](WGMODS_REVIEW.md). It links to the exact source revision and explains sign-in, session retention, replay upload and approval. It includes a helper-only build and a [verifier](review/verify_helper.py) for comparing the result with a submitted ZIP. Python 2.7 is only needed for the game client.
+For **WGMods review of v1.0.9**, start with [the Windows helper guide](WGMODS_REVIEW.md). It links to the exact source revision and explains sign-in, session retention, replay upload and approval. It includes a helper-only build and a [verifier](review/verify_helper.py) for comparing the result with a submitted ZIP. Python 2.7 is only needed for the game client.
 
 For a full development build, use a fresh checkout on Windows x64 and CPython 3.14.11. Replace the last path with your Python 2.7 compiler. Run from the repository root in PowerShell.
 
@@ -29,7 +33,7 @@ The full build downloads and checks the game dependencies, packages the client a
 
 ## Opis
 
-Wersja 1.0.8 dla WoT EU 2.4.2.2 dodaje do menu gracza w bitwie i w statystykach drużyn podmenu **Zgłoś do WG** z opcjami celowego utopienia, celowego rozbicia oraz wypychania i blokowania pojazdu. Obsługiwane tryby to Bitwy losowe i Linia frontu. Mod dopasowuje powtórkę do bitwy i gracza. Otwiera w grze formularz z platformą, nickiem, datą, czasem i opisem zawierającym nazwę pojazdu. Po kliknięciu **Wyślij zgłoszenie** przekazuje poprawione dane i powtórkę do formularza Wsparcia Gracza w przeglądarce działającej w tle. Gdy Wargaming potwierdzi przyjęcie zgłoszenia, gra pokaże krótkie powiadomienie w prawym dolnym rogu.
+Wersja 1.0.9 dla WoT EU 2.4.2.2 dodaje do menu gracza w bitwie i w statystykach drużyn podmenu **Zgłoś do WG** z opcjami celowego utopienia, celowego rozbicia oraz wypychania i blokowania pojazdu. Obsługiwane tryby to Bitwy losowe i Linia frontu. Mod dopasowuje powtórkę do bitwy i gracza. Otwiera w grze formularz z platformą, nickiem, datą, czasem i opisem zawierającym nazwę pojazdu. Po kliknięciu **Wyślij zgłoszenie** przekazuje poprawione dane i powtórkę do formularza Wsparcia Gracza w przeglądarce działającej w tle. Gdy Wargaming potwierdzi przyjęcie zgłoszenia, gra pokaże krótkie powiadomienie w prawym dolnym rogu.
 
 Przy zapamiętanej sesji mod otwiera formularz Wsparcia w tle, gdy sprawdzasz szkic. Przycisk **Wyślij zgłoszenie** rozpoczyna wysyłkę od razu.
 
@@ -37,11 +41,13 @@ Mod oferuje 24 europejskie wersje językowe. Domyślnym językiem jest angielski
 
 W **Ustawieniach moda** możesz edytować opisy utopienia, rozbicia i wypychania oraz wstawiać do nich pola {player}, {vehicle}, {map} i {time}. Możesz też podawać czas z licznika w bitwach losowych albo włączyć automatyczne szkice po utopieniu artylerii. Automatyczny szkic otwiera się w garażu i wymaga kliknięcia **Wyślij zgłoszenie**.
 
+Formularz WG i historia zgłoszeń obsługują 11 języków portalu. Jeśli WG nie obsługuje wybranego języka moda, helper otworzy angielski formularz. Treść szkicu pozostanie w wybranym języku. Własne szablony nie są automatycznie tłumaczone.
+
 ## Instalacja
 
-Do gry pobierz `WoT-Player-Reports-v1.0.8.zip` z sekcji **Releases**. Opcja **Code → Download ZIP** pobiera tylko źródła.
+Do gry pobierz `WoT-Player-Reports-v1.0.9.zip` z sekcji **Releases**. Opcja **Code → Download ZIP** pobiera tylko źródła.
 
-Zamknij grę. Skopiuj folder `mods` z ZIP-a do katalogu WoT, w którym jest `version.xml`, i połącz go z istniejącym folderem `mods`. Paczka zawiera gotowy program i potrzebne biblioteki. Wymaga 64-bitowego Windows oraz zainstalowanego Microsoft Edge lub obsługiwanej domyślnej przeglądarki opartej na Chromium. Nie musisz instalować Pythona. Przy aktualizacji przenieś starszy plik `wot.player_reports_*.wotmod` lub `wot.drowning_report_*.wotmod` poza folder moda. Szczegóły są w [INSTALL.md](INSTALL.md).
+Zamknij grę. Skopiuj folder `mods` z ZIP-a do katalogu WoT, w którym jest `version.xml`, i połącz go z istniejącym folderem `mods`. Paczka zawiera gotowy program i potrzebne biblioteki. Wymaga 64-bitowego Windows oraz zainstalowanego Microsoft Edge lub obsługiwanej domyślnej przeglądarki opartej na Chromium. Nie musisz instalować Pythona. Przy aktualizacji przenieś starszy plik `wot.player_reports_*.wotmod` lub `wot.drowning_report_*.wotmod` oraz poprzedni folder `mods\configs\wot.player_reports\companion` poza katalog gry. Szczegóły są w [INSTALL.md](INSTALL.md).
 
 ## Pierwsze uruchomienie
 
@@ -96,11 +102,11 @@ Kliknij podświetlony wiersz, aby otworzyć zgłoszenie na stronie WG. Mod użyj
 - `replay.py` odczytuje kompletne powtórki. Wychodząc z bitwy wcześniej, możesz dostać plik bez końcowych wyników.
 - `ReportForm.html` i `ReportForm.js` tworzą edytowalne okno Gameface w kliencie gry.
 - `companion.py` obsługuje lokalną historię i kolejkę bez ładowania biblioteki Playwright.
-- `report.py` przygotowuje dane i obsługuje polski formularz Wargaming w tle. Wynik wysyłki pojawia się w powiadomieniach WoT.
+- `report.py` przygotowuje dane i obsługuje formularz Wargaming w jednym z 11 języków w tle. Wynik wysyłki pojawia się w powiadomieniach WoT.
 - `session.py` szyfruje lokalne dane przez Windows DPAPI.
-- `dist\WoT-Player-Reports-v1.0.8.zip` zawiera gotowy folder `mods` i instrukcję instalacji.
+- `dist\WoT-Player-Reports-v1.0.9.zip` zawiera gotowy folder `mods` i instrukcję instalacji.
 
-Obok ZIP-a powstaje plik z końcówką `.zip.sha256`. Aby sprawdzić integralność pobranego pliku, porównaj pierwszy ciąg znaków z wynikiem polecenia `Get-FileHash .\dist\WoT-Player-Reports-v1.0.8.zip -Algorithm SHA256`. Suma kontrolna nie potwierdza tożsamości wydawcy.
+Obok ZIP-a powstaje plik z końcówką `.zip.sha256`. Aby sprawdzić integralność pobranego pliku, porównaj pierwszy ciąg znaków z wynikiem polecenia `Get-FileHash .\dist\WoT-Player-Reports-v1.0.9.zip -Algorithm SHA256`. Suma kontrolna nie potwierdza tożsamości wydawcy.
 
 ## Odtworzenie środowiska i budowanie
 
@@ -113,6 +119,6 @@ py -3.14 -m venv .venv
 
 Zależności i ich licencje opisuje [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Wydanie 1.0.8 zbudowano z 64-bitowym Pythonem 3.14.11 dla Windows. Kompilator Python 2.7 tworzy paczkę klienta WoT, a PyInstaller pakuje program pomocniczy wraz ze środowiskiem Python 3. Skrypt pobiera oficjalne wydania zależności do gry i weryfikuje ich sumy SHA-256.
+Wydanie 1.0.9 zbudowano z 64-bitowym Pythonem 3.14.11 dla Windows. Kompilator Python 2.7 tworzy paczkę klienta WoT, a PyInstaller pakuje program pomocniczy wraz ze środowiskiem Python 3. Skrypt pobiera oficjalne wydania zależności do gry i weryfikuje ich sumy SHA-256.
 
 Po aktualizacji WoT sprawdź wersję w `version.xml` i kompatybilność moda z nowym klientem przed wydaniem kolejnej paczki. Po uruchomieniu gry wpis `[WoT Player Reports] Battle and post-battle menu hooks installed` w `game.log` potwierdza podpięcie menu.

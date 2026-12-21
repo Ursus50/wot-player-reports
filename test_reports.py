@@ -14,11 +14,13 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import browser
 import build
 import replay
 import report
+import support_locale as portal
 import session
 import wot_drowning_report_history as history
 from wot_drowning_report_cache import HistoryCache
@@ -189,6 +191,85 @@ class BrowserTests(unittest.TestCase):
         chromium.launch.assert_not_called()
 
 
+class SupportLanguageTests(unittest.TestCase):
+    def test_mod_to_portal_mapping(self):
+        catalogs = list((build.ROOT / "locales").glob("*.json"))
+        self.assertEqual(len(catalogs), 24)
+        supported = set("cs de en es fr hu it pl ru tr uk".split())
+        self.assertEqual(set(portal.SUPPORT_LANGUAGES), supported)
+        for catalog in catalogs:
+            code = catalog.stem
+            expected = code if code in supported else "en"
+            with self.subTest(language=code):
+                url = portal.form_url(code)
+                self.assertEqual(portal.portal_language(url, form_only=True), expected)
+                self.assertIn(f"/support/{expected}/", report.tickets_url(code))
+                self.assertTrue(url.endswith("?redirect_lang=" + expected))
+                self.assertEqual(parse_qs(urlsplit(portal.sign_in_url(code)).query), {"next": [url]})
+
+    def test_foreign_urls_and_wrong_categories_are_rejected(self):
+        url = portal.form_url("fr")
+        for invalid in ("http:" + url[6:], url.replace(".net/", ".net.example.org/"),
+                        url.replace("/fr/", "/zz/"), url.replace("29701", "12345"),
+                        report.tickets_url("fr"), url.replace("wargaming.net", "user@wargaming.net")):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                report.ensure_support_page(NS(url=invalid), form_only=True)
+        self.assertEqual(portal.form_url("../pl"), portal.form_url("en"))
+
+    def test_all_calendar_headers(self):
+        self.assertEqual(set(portal.MONTHS), set(portal.SUPPORT_LANGUAGES))
+        for code, months in portal.MONTHS.items():
+            self.assertEqual(len(set(months.split())), 12)
+            for month, name in enumerate(months.split(), 1):
+                self.assertEqual(portal.calendar_month(name + ". 2026", code), (2026, month))
+        self.assertEqual(portal.calendar_month("  říj 2025 ", "cs"), (2025, 10))
+        self.assertEqual(portal.calendar_month("Лист 2026", "uk"), (2026, 11))
+        with self.assertRaises(ValueError):
+            portal.calendar_month("Lis 2026", "en")
+
+    def test_login_and_draft_commands_carry_language(self):
+        spawn = Mock()
+        login = client_function("_start_login", _language="fr", _game_account_id=lambda: 7,
+                                _login_process=None, _close_ticket=Mock(), _cancel_preload=Mock(),
+                                _close_login=Mock(), _spawn=spawn, _poll=Mock(), _login_done=Mock())
+        login({"remember": "yes"})
+        args = spawn.call_args.args[0]
+        self.assertEqual(args[args.index("--language") + 1], "fr")
+        command = client_function("_report_args", _language="fi")
+        request = NS(game_account=7, arena="5", account="8", category="blocking",
+                     vehicle_cd=9, path="draft.json", live_path=None)
+        for mode in ("--prepare-file", "--draft-file"):
+            args = command(request, mode)
+            self.assertEqual(args[args.index("--language") + 1], "fi")
+
+    def test_cli_language_and_default(self):
+        import companion
+        for command in (["login"], ["verify"], ["report", "--arena", "1", "--account", "2"]):
+            with patch.object(sys, "argv", ["helper", *command]):
+                self.assertEqual(companion.parse_args().language, "en")
+            with patch.object(sys, "argv", ["helper", *command, "--language", "tr"]):
+                self.assertEqual(companion.parse_args().language, "tr")
+
+    def test_session_snapshot_for_active_portal_only(self):
+        page = Mock(url=portal.form_url("de"))
+        cookie = dict(domain=".wargaming.net", name="session", value="dummy", path="/support/de/")
+        page.context.cookies.return_value = [cookie, dict(cookie, path="/support/xx/")]
+        self.assertEqual(report.session_state(page)["storage"]["cookies"], [cookie])
+        page.context.cookies.assert_called_once_with([portal.form_url("de"), portal.sign_in_url("de")])
+
+    def test_ambiguous_field_aborts_before_upload(self):
+        page, form = Mock(), Mock()
+        duplicate = Mock()
+        duplicate.count.return_value = 2
+        normal = Mock()
+        normal.count.return_value = 1
+        form.locator.side_effect = lambda selector: duplicate if selector == "input#field_49" else normal
+        with patch.object(report, "ticket_form", return_value=form), self.assertRaises(ValueError):
+            report.fill_ticket(page, Mock())
+        normal.set_input_files.assert_not_called()
+        normal.fill.assert_not_called()
+
+
 class BuildTests(unittest.TestCase):
     def test_only_pinned_https_downloads(self):
         url, digest = next(iter(build.DEPENDENCIES.values()))
@@ -346,13 +427,50 @@ class Reports(unittest.TestCase):
         self.stream = struct.pack("<II", 20, 6) + b"abcdefgh"
         self.file.write_bytes(struct.pack("<II", replay.REPLAY_MAGIC, 2)
                               + block(self.meta) + block([self.result]) + self.stream)
-        self.args = NS(arena=55, account=2, category="drowning", vehicle=9, game_account=1,
+        self.args = NS(language="en", arena=55, account=2, category="drowning", vehicle=9, game_account=1,
                        draft_file=self.root / "draft.json", replays=self.root, prepare_file=None, live_file=None)
         self.incident = replay.find_incident(self.root, 55, 2, vehicle_cd=9, game_account_id=1)
         self.data = report.prepare_draft(self.incident)
         self.args.draft_file.write_text(json.dumps(self.data), encoding="utf-8")
         self.enterContext(patch.multiple(report, DATA=self.root, REPLAY_INDEX=self.root / "index.json",
                                          SESSION=self.root / "test.dpapi"))
+
+    def test_draft_descriptions_use_mod_language_even_on_english_portal(self):
+        for catalog in (build.ROOT / "locales").glob("*.json"):
+            texts = json.loads(catalog.read_text(encoding="utf-8"))
+            for category, key in (("blocking", "blocking"), ("drowning", "description"), ("crash", "crash")):
+                incident = replace(self.incident, category=category, vehicle="TestTank")
+                with self.subTest(code=catalog.stem, category=category):
+                    draft = report.prepare_draft(incident, catalog.stem)
+                    expected = texts[key + "WithVehicle"].format(player=incident.player, vehicle="TestTank",
+                                                                 time=incident.time, map=incident.map_name)
+                    self.assertEqual(draft["description"], expected)
+        self.assertEqual(report.prepare_draft(self.incident, "../pl"), report.prepare_draft(self.incident, "en"))
+
+    def test_wrong_category_after_form_change_never_sends(self):
+        page = Mock(url=portal.form_url("de"))
+        marker = self.root / "55-2.txt"
+
+        def change_form(*args):
+            page.url = report.tickets_url("de")
+
+        with patch.multiple(report, ticket_form=Mock(), require_support_account=Mock(),
+                            session_state=Mock(), save_session=Mock(), fill_ticket=change_form), \
+                patch.object(report, "_send_once") as click, self.assertRaises(ValueError):
+            report.submit(report.build_draft(self.incident, self.data), marker, self.incident,
+                          language="de", ready_page=page)
+        click.assert_not_called()
+        self.assertFalse(marker.exists())
+
+    def test_prepared_draft_matches_selected_locale(self):
+        self.args.language = "es"
+        self.args.prepare_file, self.args.draft_file = self.args.draft_file, None
+        with patch.object(report, "submit") as submit:
+            self.assertEqual(report.report(self.args), report.ReportStatus.DRAFT_READY)
+            submit.assert_not_called()
+        draft = json.loads(self.args.prepare_file.read_text(encoding="utf-8"))
+        self.assertEqual(draft["description"], report.prepare_draft(self.incident, "es")["description"])
+        self.assertNotEqual(draft["description"], self.data["description"])
 
     def test_midnight_and_countdown(self):
         for mode, value in [("elapsed", "01:00"), ("countdown", "14:00")]:
@@ -485,7 +603,7 @@ class Reports(unittest.TestCase):
         form = Mock()
         form.evaluate.return_value = 22
         with self.assertRaises(report.SupportAccountMismatch):
-            report.require_support_account(NS(url=report.FORM_URL), form, 1)
+            report.require_support_account(NS(url=portal.form_url("en")), form, 1)
         with self.assertRaises(replay.ReplayAccountMismatch):
             replay.find_incident(self.root, 55, 2, game_account_id=22)
 
@@ -497,7 +615,7 @@ class Reports(unittest.TestCase):
                 self.assertTrue(chromium.launch.call_args.kwargs["chromium_sandbox"])
 
     def test_session_scope_and_dpapi(self):
-        page = Mock(url=report.FORM_URL)
+        page = Mock(url=portal.form_url("en"))
         cookie = dict(domain=".wargaming.net", name="session", value="dummy-only", path="/")
         page.context.cookies.return_value = [
             cookie, dict(cookie, domain="other.wargaming.net"), dict(cookie, domain="example.org"),
@@ -513,7 +631,7 @@ class Reports(unittest.TestCase):
     def test_session_mode_switch(self):
         cookies = [{"domain": "wargaming.net", "name": "session", "value": "dummy-only"}]
         state = {"storage": {"cookies": cookies, "origins": []}}
-        old = {"storage": {"cookies": cookies, "origins": [{"origin": report.ORIGIN}]},
+        old = {"storage": {"cookies": cookies, "origins": [{"origin": portal.ORIGIN}]},
                "session_storage": {"unused": True}}
         session.save_session(report.SESSION, old)
         report.SESSION.with_suffix(".tmp").write_bytes(b"stale")
@@ -556,7 +674,7 @@ class Reports(unittest.TestCase):
         self.file.write_bytes(struct.pack("<II", replay.REPLAY_MAGIC, 2)
                               + block(self.meta) + block([self.result]) + self.stream)
         incident = replay.find_incident(self.root, 55, 2, "crash", 9, 1)
-        draft = report.prepare_draft(incident)
+        draft = report.prepare_draft(incident, "pl")
         self.assertEqual((draft["category"], draft["time"]), ("crash", "01:00"))
         self.assertIn("rozbił", draft["description"])
         with self.assertRaises(replay.NoDrowning):
@@ -840,13 +958,13 @@ class Reports(unittest.TestCase):
 
     def test_ticket_link_from_submission_to_history(self):
         marker = self.root / "55-2.txt"
-        page = Mock(url=report.FORM_URL)
+        page = Mock(url=portal.form_url("en"))
         response = Mock(url="https://tf-eu.wargaming.net/tickets/", ok=True)
         response.request.method = "POST"
         response.json.return_value = {"external_id": 12345, "id": 88}
         send = Mock()
         send.click.side_effect = lambda: page.on.call_args.args[1](response)
-        with patch.multiple(report, ticket_form=Mock(return_value=(Mock(), None)),
+        with patch.multiple(report, ticket_form=Mock(return_value=Mock()),
                             require_support_account=Mock(), session_state=Mock(return_value={}),
                             fill_ticket=Mock(return_value=send), save_session=Mock()):
             result = report.submit(report.build_draft(self.incident, self.data), marker, self.incident, ready_page=page)
@@ -875,7 +993,7 @@ class Reports(unittest.TestCase):
         self.assertIsNone(report.receipt_ticket_id(page, []))
 
     def test_find_submitted_ticket_uses_description_replay_and_timestamp(self):
-        base = report.ORIGIN + "/support/pl/products/wot/my-tickets/"
+        base = portal.ORIGIN + "/support/pl/products/wot/my-tickets/"
         sent = report.datetime.fromisoformat("2026-12-16T19:38:47+01:00")
         timestamp = "2026-12-16T18:38:45Z"
         draft = NS(description="Submitted text", replay=self.file)
@@ -896,7 +1014,7 @@ class Reports(unittest.TestCase):
         page.locator.side_effect = locate
         with patch.object(report, "require_support_account"):
             def lookup():
-                return report.find_submitted_ticket(page, draft, sent, 1)
+                return report.find_submitted_ticket(page, draft, sent, 1, "pl")
             self.assertEqual(lookup(), "12")
             posts["11"]["text"] = draft.description
             self.assertIsNone(lookup())
@@ -909,9 +1027,9 @@ class Reports(unittest.TestCase):
 
     def test_timeout_creates_only_pending_marker(self):
         marker = self.root / "55-2.txt"
-        page = Mock(url=report.FORM_URL)
+        page = Mock(url=portal.form_url("en"))
         page.locator.return_value.wait_for.side_effect = report.BrowserError("timeout")
-        with patch.multiple(report, ticket_form=Mock(return_value=(Mock(), None)),
+        with patch.multiple(report, ticket_form=Mock(return_value=Mock()),
                             require_support_account=Mock(), session_state=Mock(return_value={}),
                             fill_ticket=Mock(return_value=Mock())), self.assertRaises(report.SubmissionUnconfirmed):
             report.submit(report.build_draft(self.incident, self.data), marker, self.incident, ready_page=page)

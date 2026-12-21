@@ -12,7 +12,7 @@ from urllib.request import HTTPRedirectHandler, build_opener
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "1.0.8"
+VERSION = "1.0.9"
 MOD_ID = "wot.player_reports"
 GAME_VERSION = "2.4.2.2"
 COMPANION_NAME = "wot-report"
@@ -126,7 +126,7 @@ def build_companion(workspace):
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--console", "--noupx",
         "--name", COMPANION_NAME, "--distpath", str(workspace / "portable"),
         "--workpath", str(workspace / "pyinstaller-work"), "--specpath", str(workspace),
-        "--add-data", f"{ROOT / 'locales' / 'pl.json'}:locales",
+        "--add-data", f"{ROOT / 'locales' / '*.json'}:locales",
         str(ROOT / "companion.py"),
     ], check=True, cwd=ROOT)
     portable = workspace / "portable" / COMPANION_NAME

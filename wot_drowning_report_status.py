@@ -38,6 +38,10 @@ def valid_ticket_id(value):
 SUPPORT_LANGUAGES = ('cs', 'de', 'en', 'es', 'fr', 'hu', 'it', 'pl', 'ru', 'tr', 'uk')
 
 
+def support_language(language):
+    return language if language in SUPPORT_LANGUAGES else 'en'
+
+
 def tickets_url(language):
-    language = language if language in SUPPORT_LANGUAGES else 'en'
+    language = support_language(language)
     return 'https://wargaming.net/support/{}/products/wot/my-tickets/'.format(language)

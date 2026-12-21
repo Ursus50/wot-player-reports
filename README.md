@@ -6,11 +6,26 @@ https://github.com/user-attachments/assets/92270535-f10d-4c73-9ec0-b79284ed6d91
 
 **[Watch the mod in action on YouTube / Zobacz mod w akcji na YouTube](https://www.youtube.com/watch?v=KNdEtRlQLS8)**
 
-[Installation / Instalacja](INSTALL.md) · [Building from source](#odtworzenie-środowiska-i-budowanie) · [Third-party notices](THIRD_PARTY.md)
+[Installation / Instalacja](INSTALL.md) · [Building from source](#building-from-source) · [Windows helper review](WGMODS_REVIEW.md) · [Third-party notices](THIRD_PARTY.md)
 
 An unofficial World of Tanks mod for preparing Player Support tickets about suspected intentional drowning, deliberate crashes, pushing and blocking. It matches the replay and lets you review the report in the garage. Each submission needs your confirmation.
 
 **Players:** Use `WoT-Player-Reports-v1.0.8.zip` from the [latest release](https://github.com/Ursus50/wot-player-reports/releases/latest). GitHub’s **Code → Download ZIP** contains source files only. The companion uses your supported default Chromium browser or falls back to Microsoft Edge if installed. You can keep Firefox as your default. No separate Python installation is needed.
+
+## Building from source
+
+For **WGMods review of v1.0.8**, start with [the Windows helper guide](WGMODS_REVIEW.md). It links to the exact source revision and explains sign-in, session retention, replay upload and approval. It includes a helper-only build and a [verifier](review/verify_helper.py) for comparing the result with a submitted ZIP. Python 2.7 is only needed for the game client.
+
+For a full development build, use a fresh checkout on Windows x64 and CPython 3.14.11. Replace the last path with your Python 2.7 compiler. Run from the repository root in PowerShell.
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --require-hashes --only-binary=:all: -r requirements.lock
+.\.venv\Scripts\python.exe -B -m unittest -v test_reports
+.\.venv\Scripts\python.exe build.py 'C:\path\to\Python27\python.exe'
+```
+
+The full build downloads and checks the game dependencies, packages the client and helper, then writes the mod, ZIP and checksum to `dist\`. The [review files](review/) are separate from the installed mod.
 
 ## Opis
 

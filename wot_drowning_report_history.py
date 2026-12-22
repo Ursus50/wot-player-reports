@@ -25,7 +25,13 @@ def _read_record(path):
         return json.loads(payload), True
     if payload.strip() in (b"niepotwierdzone", b"potwierdzone"):
         return None, False
-    return unprotect_json(payload), False
+    try:
+        return unprotect_json(payload), False
+    except OSError as error:
+        # Truncated DPAPI blobs can return INVALID_DATA or INVALID_PARAMETER.
+        if getattr(error, "winerror", None) in (13, 87):
+            raise ValueError("Invalid protected record.") from error
+        raise
 
 
 def save_confirmed_report(marker, details):
@@ -78,26 +84,52 @@ def save_pending(directory, account, entries):
         path.unlink(missing_ok=True)
 
 
+def _queue_entries(path, account):
+    data, legacy = _read_record(path)
+    if legacy:
+        rows = data
+    elif isinstance(data, dict) and data.get("account") == account:
+        rows = data.get("entries")
+    else:
+        raise ValueError("Incorrect queue owner.")
+    entries = pending_entries(path.parent, account, rows, True)
+    return entries, legacy or len(entries) != len(rows)
+
+
 def read_pending(directory, account, allow_auto):
     path = Path(directory) / queue_name(account)
     backup = path.with_suffix(".json.previous")
-    for candidate in (path, backup):
-        try:
-            data, legacy = _read_record(candidate)
-        except FileNotFoundError:
-            continue
-        except ValueError:
-            if candidate == path and backup.exists():
-                continue
-            raise
-        if legacy:
-            rows = data
-        elif isinstance(data, dict) and data.get("account") == account:
-            rows = data.get("entries")
-        else:
-            raise ValueError("Incorrect queue owner.")
-        entries = pending_entries(directory, account, rows, True)
-        if legacy or backup.exists() or len(entries) != len(rows):
-            save_pending(directory, account, entries)
-        return [entry for entry in entries if allow_auto or not entry.automatic]
-    return []
+    try:
+        entries, rewrite = _queue_entries(path, account)
+    except FileNotFoundError:
+        if not backup.exists():
+            return []
+        entries, rewrite = _queue_entries(backup, account)
+    if rewrite or backup.exists():
+        save_pending(directory, account, entries)
+    return [entry for entry in entries if allow_auto or not entry.automatic]
+
+
+def recover_pending(directory, account):
+    """Explicit offline recovery only. Never replace a readable queue."""
+    path = Path(directory) / queue_name(account)
+    try:
+        _read_record(path)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Current queue is readable.")
+
+    entries, _ = _queue_entries(path.with_suffix(".json.previous"), account)
+    if not entries:
+        raise ValueError("No recoverable drafts.")
+    # Windows rename refuses to overwrite an earlier recovery copy.
+    damaged = path.with_suffix(".json.damaged")
+    path.rename(damaged)
+    try:
+        save_pending(directory, account, entries)
+    except (OSError, ValueError):
+        if not path.exists():
+            damaged.rename(path)
+        raise
+    return len(entries)

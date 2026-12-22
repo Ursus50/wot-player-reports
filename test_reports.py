@@ -271,6 +271,62 @@ class SupportLanguageTests(unittest.TestCase):
 
 
 class BuildTests(unittest.TestCase):
+    def test_client_launches_bundled_python_with_pipes_and_replay_path(self):
+        with tempfile.TemporaryDirectory(prefix="WoT game ") as folder:
+            root = Path(folder) / build.COMPANION_ROOT
+            (root / "python").mkdir(parents=True)
+            for name in ("python/python.exe", "python/python314._pth", "companion.py"):
+                (root / name).touch()
+            popen = Mock()
+            spawn = client_function("_spawn", _game_directory=lambda: folder, os=os,
+                                    MANAGER_ID=build.MOD_ID, subprocess=NS(Popen=popen, PIPE=subprocess.PIPE))
+            spawn(["report", "--preload"], capture=True, send_payload=True)
+            args, kwargs = popen.call_args
+            self.assertEqual(args[0], [str(root / "python/python.exe"), "-I", "-B",
+                                       str(root / "companion.py"), "report", "--preload",
+                                       "--replays", str(Path(folder) / "replays")])
+            self.assertEqual(kwargs["cwd"], str(root))
+            self.assertEqual((kwargs["stdin"], kwargs["stdout"]), (subprocess.PIPE, subprocess.PIPE))
+            (root / "python/python314._pth").unlink()
+            (root / "wot-report.exe").touch()
+            with self.assertRaises(OSError):
+                spawn(["login"])
+            popen.assert_called_once()
+
+    def test_runtime_keeps_driver_extension_and_licenses(self):
+        for package, name in (("python", "python314.zip"), ("greenlet", "greenlet/_greenlet.pyd"),
+                              ("playwright", "playwright/driver/node.exe"),
+                              ("playwright", "playwright/driver/package/cli.js"),
+                              ("greenlet", "greenlet-3.5.6.dist-info/licenses/LICENSE")):
+            self.assertTrue(build.runtime_member(package, name))
+        self.assertFalse(build.runtime_member("greenlet", "greenlet/tests/test_greenlet.py"))
+        self.assertFalse(build.runtime_member("playwright", "playwright/driver/package/lib/vite/app.js"))
+
+    def test_verifier_rejects_missing_driver_and_incomplete_upstream(self):
+        from hashlib import sha256
+        from zipfile import ZipFile
+        from review import verify_embedded as verifier
+
+        files = {"python/python.exe", "python/python314.dll", "python/python314.zip",
+                 "packages/playwright/driver/node.exe", "packages/greenlet/_greenlet.cp314-win_amd64.pyd"}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "incomplete.zip"
+            with ZipFile(path, "w") as archive:
+                for name in build.HELPER_SOURCES:
+                    archive.write(build.ROOT / name, verifier.PREFIX + name)
+                for catalog in (build.ROOT / "locales").glob("*.json"):
+                    archive.write(catalog, verifier.PREFIX + "locales/" + catalog.name)
+                archive.writestr(verifier.PREFIX + "python/python314._pth", build.PYTHON_PATHS)
+                for name in files:
+                    archive.writestr(verifier.PREFIX + name, b"example")
+            with self.assertRaisesRegex(SystemExit, "cli.js"):
+                verifier.verify(path)
+            upstream = {name: sha256(b"example").digest() for name in files}
+            upstream["packages/playwright/driver/package/cli.js"] = sha256(b"example").digest()
+            with patch.object(verifier, "upstream_files", return_value=upstream):
+                with self.assertRaisesRegex(SystemExit, "cli.js"):
+                    verifier.verify(path, upstream=True)
+
     def test_only_pinned_https_downloads(self):
         url, digest = next(iter(build.DEPENDENCIES.values()))
         with patch.object(build, "build_opener") as opener:
@@ -782,6 +838,51 @@ class Reports(unittest.TestCase):
             history.read_pending(self.root, 1, True)
         self.assertEqual(path.read_bytes(), damaged)
 
+    def test_explicit_queue_recovery_keeps_damaged_file_and_skips_sent(self):
+        path = self.root / "pending-1.json"
+        previous = path.with_suffix(".json.previous")
+        rows = [self.pending(11), self.pending(12)]
+        history.save_pending(self.root, 1, rows)
+        previous.write_bytes(path.read_bytes())
+        damaged = path.read_bytes()[:16]
+        path.write_bytes(damaged)
+        (self.root / "12-2.txt").touch()
+        with self.assertRaises((OSError, ValueError)):
+            history.read_pending(self.root, 1, True)
+        self.assertEqual(path.read_bytes(), damaged)
+        self.assertEqual(history.recover_pending(self.root, 1), 1)
+        self.assertEqual(path.with_suffix(".json.damaged").read_bytes(), damaged)
+        self.assertFalse(previous.exists())
+        self.assertEqual(history.read_pending(self.root, 1, True), rows[:1])
+
+    def test_recovery_refuses_readable_queue_and_wrong_account_backup(self):
+        path = self.root / "pending-1.json"
+        previous = path.with_suffix(".json.previous")
+        history.save_pending(self.root, 1, [self.pending(10)])
+        original = path.read_bytes()
+        session.save_protected(previous, {"account": 2, "entries": queue_data.pending_rows(1, [self.pending(11)])})
+        with self.assertRaisesRegex(ValueError, "readable"):
+            history.recover_pending(self.root, 1)
+        self.assertEqual(path.read_bytes(), original)
+        path.write_bytes(original[:-2])
+        with self.assertRaisesRegex(ValueError, "owner"):
+            history.recover_pending(self.root, 1)
+        self.assertEqual(path.read_bytes(), original[:-2])
+        self.assertTrue(previous.exists())
+
+    def test_recovery_preserves_files_on_write_failure(self):
+        path = self.root / "pending-1.json"
+        previous = path.with_suffix(".json.previous")
+        history.save_pending(self.root, 1, [self.pending(10)])
+        backup = path.read_bytes()
+        previous.write_bytes(backup)
+        path.write_bytes(backup[:16])
+        with patch.object(history, "save_protected", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                history.recover_pending(self.root, 1)
+        self.assertEqual(path.read_bytes(), backup[:16])
+        self.assertEqual(previous.read_bytes(), backup)
+
     def test_queue_writer_preserves_last_edit(self):
         send, error = Mock(), Mock()
         writer = queue_data.QueueWriter(send, error)
@@ -847,6 +948,30 @@ class Reports(unittest.TestCase):
         self.assertEqual(history.read_pending(self.root, 1, False), [rows[0]])
         self.assertEqual(history.read_pending(self.root, 1, True), [rows[0], rows[2]])
 
+    def test_queue_retries_when_helper_cannot_start(self):
+        rows = [self.pending(11)]
+        request = NS(game_account=1, live_path=str(self.root / "live.json"))
+        clear = Mock()
+        run = Mock(side_effect=OSError("cannot start"))
+        finish = client_function("_battle_finished", _request=request, _battle_queue=rows,
+                                 _queue_owner=1, _game_account_id=lambda: 1, isPlayerAccount=lambda: True,
+                                 _clear_request=clear, time=time, RETRY_DELAYS=queue_data.RETRY_DELAYS)
+        prepare = client_function("_prepare_report", _request=None, _prepared=Mock(), os=os,
+                                  tempfile=NS(mkstemp=lambda **kw: tempfile.mkstemp(dir=self.root, **kw)),
+                                  _run=run, ReportRequest=Mock(return_value=request),
+                                  # Python 3's json.dump needs a text stream for the Python 2 client fixture.
+                                  open=lambda path, mode: open(path, "w", encoding="ascii"),
+                                  json=json, traceback=Mock())
+        start = client_function("_start_pending", _battle_queue=rows, _prepare_report=prepare,
+                                _battle_finished=finish)
+        start(rows[0])
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[:2], (request, "--prepare-file"))
+        self.assertEqual(rows[0].attempts, 1)
+        self.assertGreater(rows[0].retry_at, time.time())
+        self.assertIs(queue_data.next_pending(rows), rows[0])
+        clear.assert_called_once()
+
     def test_queue_missing_recording_does_not_block_second_battle(self):
         rows = [self.pending(10)._replace(retry_at=None), self.pending(11)]
         request = NS(game_account=1, arena="10", account="2")
@@ -870,6 +995,64 @@ class Reports(unittest.TestCase):
         self.assertIsNone(rows[1].retry_at)
         run()
         self.assertEqual(prepare.call_args.args[0], "10")
+
+    def test_deferred_queue_detects_file_update_without_events(self):
+        folder = self.root / "replays"
+        folder.mkdir(exist_ok=True)
+        path = folder / "test.wotreplay"
+        path.write_bytes(b"partial")
+        entry = self.pending(11)._replace(retry_at=1)
+        rows = [entry]
+        draft = {"replay": path.name}
+        approvals = {client_function("_queue_key")(entry): draft}
+        now = Mock(return_value=entry.created)
+        request = NS(game_account=1)
+        prepare = Mock()
+        env = dict(_battle_queue=rows, _deferred=approvals, time=NS(time=now), _request=request,
+                   _queue_owner=1, _game_account_id=lambda: 1, isPlayerAccount=lambda: True,
+                   _clear_request=Mock(), _schedule_battle_queue=Mock(), _resume_deferred=Mock())
+        finish = client_function("_battle_finished", **env)
+        stamp = client_function("_replay_stamp", os=os, _game_directory=lambda: str(self.root))
+        start = client_function("_start_pending", _prepare_report=prepare, _battle_finished=finish,
+                                _replay_stamp=stamp, **env)
+        for i in range(3):
+            now.return_value = entry.created + i * 5
+            start(rows[0])
+            if not i:
+                prepare.call_args.args[-1](request, report.ReportStatus.REPLAY_UNAVAILABLE, None)
+            self.assertEqual(rows[0].retry_at, now.return_value + 5)
+        prepare.assert_called_once()
+        self.assertTrue(prepare.call_args.args[-2]["waitFull"])
+        path.write_bytes(b"complete results")
+        now.return_value += 5
+        start(rows[0])
+        self.assertEqual(prepare.call_count, 2)
+        prepare.call_args.args[-1](request, 0, None)
+        env["_resume_deferred"].assert_called_once_with(rows[0], request)
+
+    def test_deferred_queue_fallback_and_results_event(self):
+        entry = self.pending(11)._replace(attempts=5, retry_at=None)
+        rows = [entry]
+        now = Mock(return_value=entry.created)
+        draft = {"waiting": True, "_stamp": None, "_probeUntil": entry.created + 30}
+        request = NS(game_account=1)
+        prepare = Mock()
+        env = dict(_battle_queue=rows, _deferred={client_function("_queue_key")(entry): draft},
+                   time=NS(time=now), _request=request, _queue_owner=1, _game_account_id=lambda: 1,
+                   isPlayerAccount=lambda: True, _clear_request=Mock(), _schedule_battle_queue=Mock())
+        finish = client_function("_battle_finished", **env)
+        start = client_function("_start_pending", _prepare_report=prepare, _battle_finished=finish,
+                                _replay_stamp=lambda _: None, **env)
+        finish(entry, request, report.ReportStatus.REPLAY_UNAVAILABLE)
+        self.assertEqual(rows[0].retry_at, entry.created + 5)
+        now.return_value += 30
+        start(rows[0])
+        prepare.assert_called_once()
+        prepare.call_args.args[-1](request, report.ReportStatus.REPLAY_UNAVAILABLE, None)
+        env["_request"] = None
+        client_function("_wake_arena", **env)(11)
+        start(rows[0])
+        self.assertEqual(prepare.call_count, 2)
 
     def test_queue_retry_exhaustion_and_restore(self):
         entry = self.pending(10)._replace(attempts=len(queue_data.RETRY_DELAYS), retry_at=None)

@@ -725,8 +725,10 @@ def _game_directory():
 def _spawn(args, capture=False, send_payload=False):
     game = _game_directory()
     root = os.path.join(game, 'mods', 'configs', MANAGER_ID, 'companion')
-    executable = os.path.join(root, 'wot-report.exe')
-    if not os.path.isfile(executable):
+    executable = os.path.join(root, 'python', 'python.exe')
+    script = os.path.join(root, 'companion.py')
+    paths = (executable, script, os.path.join(root, 'python', 'python314._pth'))
+    if not all(os.path.isfile(path) for path in paths):
         raise OSError('Report companion is missing. Extract the full mods folder from the release archive.')
     if args[0] == 'report':
         args = args + ['--replays', os.path.join(game, 'replays')]
@@ -734,7 +736,7 @@ def _spawn(args, capture=False, send_payload=False):
     if args[0] == 'history':
         flags |= 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS for this short-lived reader only.
     return subprocess.Popen(
-        [executable] + args, cwd=root, creationflags=flags,
+        [executable, '-I', '-B', script] + args, cwd=root, creationflags=flags,
         bufsize=0,
         stdout=subprocess.PIPE if capture else None,
         stdin=subprocess.PIPE if send_payload else None,
@@ -1058,8 +1060,8 @@ def _prepare_report(arena, target, category, vehicle_cd, account, live=None, fin
         _run(request, '--prepare-file', lambda status, output=None: finished(request, status, output))
     except (OSError, IOError, ValueError, TypeError):
         traceback.print_exc()
-        _clear_request()
-        _show_status(Status.FAILED)
+        # Use the same bounded retry path as a helper that exits with an error.
+        finished(_request, Status.PROCESS_ERROR, None)
 
 
 def _on_account_ready(*_):
@@ -1355,6 +1357,7 @@ def _defer_report(request, draft):
         _window._update_settings('draftSaveError')
         return
     _deferred[_queue_key(request)] = draft
+    print('[WoT Player Reports] Deferred draft approved, waiting for full results')
     _close_draft()
     _battle_message('deferredQueued')
 
@@ -1377,6 +1380,7 @@ def _resume_deferred(entry, request):
     ready.update(descriptionEdited=True, deferred=True)
     with open(request.path, 'wb') as target:
         target.write(json.dumps(ready, ensure_ascii=True).encode('ascii'))
+    print('[WoT Player Reports] Complete replay matched, starting approved submission')
     _send_draft(request)
 
 
@@ -1450,6 +1454,8 @@ def _open_next_battle_report():
         _schedule_battle_queue(max(0.1, entry.retry_at - now))
         return
     if _login_process is not None or _login_window is not None or _about_window is not None:
+        if _deferred:
+            _schedule_battle_queue(5)
         return
     parent = dependency.instance(IGuiLoader).windowsManager.getMainWindow()
     if parent is None or parent.proxy is None:
@@ -1458,12 +1464,38 @@ def _open_next_battle_report():
     _start_pending(entry)
 
 
+def _replay_stamp(draft):
+    # A waiting preview may not know the filename yet. Never scan the replay folder here.
+    try:
+        path = os.path.join(_game_directory(), 'replays')
+        name = draft.get('replay')
+        if (name and name == os.path.basename(name) and ':' not in name
+                and name.lower().endswith('.wotreplay')):
+            path = os.path.join(path, name)
+        info = os.stat(path)
+        return info.st_size, info.st_mtime
+    except (OSError, ValueError, UnicodeError):
+        return None
+
+
 def _start_pending(entry):
     # Keep the durable entry until the user cancels or the submission is resolved.
     index = _battle_queue.index(entry)
+    approved = _deferred.get(_queue_key(entry))
+    if approved is not None:
+        now = time.time()
+        stamp = _replay_stamp(approved)
+        # A results event sets retry_at to zero and always forces a fresh check.
+        if (entry.retry_at and approved.get('_probeUntil', 0) > now
+                and approved.get('_stamp') == stamp):
+            _battle_queue[index] = entry._replace(retry_at=now + 5)
+            _schedule_battle_queue()
+            return
+        approved['_stamp'] = stamp
+        approved['_probeUntil'] = now + (30 if now - entry.created < 3600 else 300)
     entry = entry._replace(retry_at=None)
     _battle_queue[index] = entry
-    live = dict(entry.live, waitFull=True) if _queue_key(entry) in _deferred else entry.live
+    live = dict(entry.live, waitFull=True) if approved is not None else entry.live
     _prepare_report(
         entry.arena, entry.account, entry.category, entry.vehicle_cd, entry.game_account, live,
         lambda request, status, output: _battle_finished(entry, request, status),
@@ -1479,6 +1511,9 @@ def _battle_finished(entry, request, status):
     index = _battle_queue.index(entry)
     if not isPlayerAccount() or _game_account_id() != entry.game_account:
         _battle_queue[index] = entry._replace(retry_at=0)
+    elif status == Status.REPLAY_UNAVAILABLE and _queue_key(entry) in _deferred:
+        # Only repeat preparation. Submission still consumes the approval exactly once.
+        _battle_queue[index] = entry._replace(attempts=0, retry_at=time.time() + 5)
     elif status in (Status.PROCESS_ERROR, Status.REPLAY_UNAVAILABLE, Status.BUSY):
         if entry.attempts < len(RETRY_DELAYS):
             due = time.time() + RETRY_DELAYS[entry.attempts]

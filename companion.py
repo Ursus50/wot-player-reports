@@ -1,12 +1,13 @@
-"""Entry point for the single Windows companion executable."""
+"""Windows helper entry point run by the bundled CPython interpreter."""
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
 from replay import BLOCKING, CRASH, DROWNING, parse_account_id
 from wot_drowning_report_history import (
-    DATA, MAX_RECORD_BYTES, read_pending, read_report_history, save_pending,
+    DATA, MAX_RECORD_BYTES, read_pending, read_report_history, recover_pending, save_pending,
 )
 from wot_drowning_report_queue import pending_entries, pending_rows
 from wot_drowning_report_status import ReportStatus
@@ -19,13 +20,17 @@ def game_account_arg(value):
     return account_id
 
 
-LOCAL_COMMANDS = ("history", "queue-load", "queue-save")
+LOCAL_COMMANDS = ("history", "queue-load", "queue-save", "queue-recover")
 
 
 def local_records(args):
     # No browser or Wargaming session is needed for local record access.
     account = args.game_account
     try:
+        if args.command == "queue-recover":
+            count = recover_pending(DATA, account)
+            print(f"Recovered {count} queued draft(s). No reports submitted.")
+            return 0
         if args.command == "queue-save":
             payload = sys.stdin.buffer.read(MAX_RECORD_BYTES + 1)
             if len(payload) > MAX_RECORD_BYTES:
@@ -41,6 +46,8 @@ def local_records(args):
         sys.stdout.buffer.write(json.dumps(rows, ensure_ascii=True).encode("ascii"))
         return 0
     except (OSError, ValueError, TypeError):
+        if args.command == "queue-recover":
+            print("Recovery failed. Check the current queue, .previous and .damaged files.", file=sys.stderr)
         return ReportStatus.FAILED
 
 
@@ -105,4 +112,7 @@ def main(run_command=None):
 
 
 if __name__ == "__main__":
+    # Use the packaged Playwright driver without inherited Node startup hooks.
+    for key in ("PLAYWRIGHT_NODEJS_PATH", "NODE_OPTIONS", "NODE_PATH"):
+        os.environ.pop(key, None)
     raise SystemExit(main())

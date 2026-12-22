@@ -1,10 +1,10 @@
 # WoT Player Reports
 
-**World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.9**
+**World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.10**
 
 WoT Player Reports is an unofficial mod for reporting suspected intentional drowning, deliberate crashes, and vehicle pushing or blocking in **Random Battles** and **Frontline**. Mark an incident during battle or in the team results. The mod finds the local replay and opens an editable draft in the Garage. **Every report requires your approval.**
 
-[Download v1.0.9 for Windows](https://github.com/Ursus50/wot-player-reports/releases/download/v1.0.9/WoT-Player-Reports-v1.0.9.zip) · [Installation](#installation) · [Windows helper review](WGMODS_REVIEW.md) · [Building from source](#building-from-source) · [Third-party notices](THIRD_PARTY.md)
+[Windows releases](https://github.com/Ursus50/wot-player-reports/releases) · [Installation](#installation) · [Windows helper review](WGMODS_REVIEW.md) · [Building from source](#building-from-source) · [Third-party notices](THIRD_PARTY.md)
 
 https://github.com/user-attachments/assets/92270535-f10d-4c73-9ec0-b79284ed6d91
 
@@ -12,14 +12,14 @@ https://github.com/user-attachments/assets/92270535-f10d-4c73-9ec0-b79284ed6d91
 
 ## Installation
 
-Download `WoT-Player-Reports-v1.0.9.zip` from the [release page](https://github.com/Ursus50/wot-player-reports/releases/tag/v1.0.9). GitHub’s **Code → Download ZIP** contains only the source files.
+Use the installation archive `WoT-Player-Reports-v1.0.10.zip` for this version. GitHub’s **Code → Download ZIP** contains only the source files.
 
 1. Close World of Tanks. If upgrading, move the previous `wot.player_reports_*.wotmod` or `wot.drowning_report_*.wotmod` and the old `mods\configs\wot.player_reports\companion` folder outside the game directory.
 2. Extract the ZIP. Copy the entire `mods` folder into the game directory next to `version.xml`. Merge it with the existing folder. Keep **both** `mods\2.4.2.2` and `mods\configs`.
 3. If you use a modpack, keep one compatible copy each of Gameface and ModsList API in the active game version folder.
 4. Start the game through the launcher and enable **replay recording for all battles**. The mod can only use replays saved on your computer.
 
-The ZIP includes the Windows helper and its Python runtime. No separate Python installation is required. See [INSTALL.md](INSTALL.md) for the instructions included in the release.
+The ZIP includes readable helper scripts and the official CPython 3.14.11 x64 embedded runtime. The game launches `companion.py` with that interpreter. No separate Python installation is required. See [INSTALL.md](INSTALL.md) for the instructions included in the release.
 
 ## First sign-in
 
@@ -88,11 +88,23 @@ The mod stores data in `%LOCALAPPDATA%\WoTDrowningReport`. Close WoT before mana
 
 Programs running as your Windows user may access DPAPI-protected data. File names can expose IDs. Preferences, the replay index, temporary drafts and replay copies are unencrypted. The helper migrates readable legacy history and queue entries to protected storage. Older versions may be unable to read them.
 
+### Recover a damaged draft queue
+
+Close WoT first. Use this only if a damaged pending file has a matching `.json.previous` backup in `%LOCALAPPDATA%\WoTDrowningReport`. The current version writes atomically and does not create rolling backups. Older backups may contain drafts you previously dismissed.
+
+Open PowerShell in `mods\configs\wot.player_reports\companion`. Replace `123456` with the account ID from the pending filename.
+
+```powershell
+.\python\python.exe -I -B companion.py queue-recover --game-account 123456
+```
+
+Recovery refuses a readable current file. It checks the backup, filters expired and already marked incidents, preserves the damaged file as `.json.damaged` and writes the recovered queue using DPAPI. An existing `.damaged` file blocks recovery until you move it elsewhere. Legacy plaintext backups have no embedded account ID. Verify their origin first. Recovery never sends a ticket or restores approval.
+
 ## Project structure
 
 | Source | Purpose |
 | --- | --- |
-| `mod_drowning_report.py` | Adds in-game menus and launches `mods\configs\wot.player_reports\companion\wot-report.exe`. |
+| `mod_drowning_report.py` | Adds in-game menus and launches `python\python.exe -I -B companion.py` in the companion folder. |
 | `ReportForm.html`, `ReportForm.js`, `report_layout.json` | Define the Gameface interface and draft controls. |
 | `locales/` | Contains translations and default report templates. |
 | `replay.py` | Matches complete recordings and partial replays to incidents. |
@@ -103,7 +115,7 @@ Programs running as your Windows user may access DPAPI-protected data. File name
 
 ## Building from source
 
-For **WGMods review of v1.0.9**, start with [the Windows helper guide](WGMODS_REVIEW.md). It links to the exact source revision and explains sign-in, session retention, replay upload and approval. It includes a helper-only build and a [verifier](review/verify_helper.py) for comparing the result with a submitted ZIP. Python 2.7 is only needed for the game client.
+See the [Windows helper review guide](WGMODS_REVIEW.md) for session handling, upload approval and source comparison. The [archive checker](review/verify_embedded.py) uses the Python standard library. The files named for v1.0.8 and v1.0.9, `review/SHA256SUMS` and `review/verify_helper.py` cover earlier releases.
 
 For a full development build, use a fresh checkout on Windows x64 and CPython 3.14.11. Replace the last path with your Python 2.7 compiler. Run from the repository root in PowerShell.
 
@@ -114,12 +126,12 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe build.py 'C:\path\to\Python27\python.exe'
 ```
 
-The full build downloads and checks the game dependencies, packages the client and helper, then writes the mod, ZIP and checksum to `dist\`. The [review files](review/) are separate from the installed mod.
+The full build downloads and checks the game dependencies, compiles the WoT client with Python 2.7 and packages the helper scripts, CPython and pinned wheels, then writes the mod, ZIP and checksum to `dist\`. The [review files](review/) are separate from the installed mod.
 
 To check the ZIP, compare the output below with the first value in the matching `.zip.sha256` file. A checksum verifies file integrity but cannot establish publisher identity.
 
 ```powershell
-Get-FileHash .\dist\WoT-Player-Reports-v1.0.9.zip -Algorithm SHA256
+Get-FileHash .\dist\WoT-Player-Reports-v1.0.10.zip -Algorithm SHA256
 ```
 
 After a WoT update, check `version.xml` and test compatibility before publishing another build. The message `[WoT Player Reports] Battle and post-battle menu hooks installed` in `game.log` confirms that the client loaded the menu hooks.

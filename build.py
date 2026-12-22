@@ -1,21 +1,43 @@
 import argparse
 from hashlib import file_digest, sha256
-from importlib.metadata import distribution
+from io import BytesIO
 import json
 from pathlib import Path
 from string import Formatter
 import subprocess
-import sys
 import tempfile
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "1.0.9"
+VERSION = "1.0.10"
 MOD_ID = "wot.player_reports"
 GAME_VERSION = "2.4.2.2"
-COMPANION_NAME = "wot-report"
+COMPANION_ROOT = f"mods/configs/{MOD_ID}/companion"
+HELPER_SOURCES = (
+    "companion.py", "browser.py", "replay.py", "report.py", "session.py",
+    "support_locale.py", "wot_drowning_report_history.py",
+    "wot_drowning_report_queue.py", "wot_drowning_report_status.py",
+)
+RUNTIME = {
+    "python": (
+        "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip",
+        "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964",
+    ),
+    "greenlet": (
+        "https://files.pythonhosted.org/packages/c9/9e/019642432e6ae283301df1361227d47610709d2dc69a38f95edef266d713/"
+        "greenlet-3.5.6-cp314-cp314-win_amd64.whl",
+        "f8f0bd690e1a41294ac87905e8121c81a3761ec2583c768f13467428606c8c7a",
+    ),
+    "playwright": (
+        "https://files.pythonhosted.org/packages/51/9b/f071a3f3250017941a9d0ae27b8fe4deb141ce37b6b9fa176ff5bf8f34df/"
+        "playwright-1.65.2-py3-none-win_amd64.whl",
+        "d0aec9e1c97b6f497f3d9f2ad6e1b7f299968e61239d71f100298b0690f3c776",
+    ),
+}
+# Relative to python/python314._pth. No site imports or system Python paths.
+PYTHON_PATHS = b"python314.zip\r\n.\r\n..\\packages\r\n..\r\n"
 # Only the Chromium driver is used. Browsers are provided by the player.
 PLAYWRIGHT_EXCLUDES = (
     "py.typed",
@@ -110,7 +132,7 @@ class HTTPSRedirects(HTTPRedirectHandler):
 
 
 def fetch_dependency(url, expected_hash):
-    if (url, expected_hash) not in (*DEPENDENCIES.values(), *DEPENDENCY_LICENSES.values()):
+    if (url, expected_hash) not in (*DEPENDENCIES.values(), *DEPENDENCY_LICENSES.values(), *RUNTIME.values()):
         raise ValueError("Unknown dependency.")
     if urlsplit(url).scheme != "https":
         raise ValueError("Dependencies require HTTPS.")
@@ -121,46 +143,47 @@ def fetch_dependency(url, expected_hash):
     return content
 
 
-def build_companion(workspace):
-    subprocess.run([
-        sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--console", "--noupx",
-        "--name", COMPANION_NAME, "--distpath", str(workspace / "portable"),
-        "--workpath", str(workspace / "pyinstaller-work"), "--specpath", str(workspace),
-        "--add-data", f"{ROOT / 'locales' / '*.json'}:locales",
-        str(ROOT / "companion.py"),
-    ], check=True, cwd=ROOT)
-    portable = workspace / "portable" / COMPANION_NAME
-    subprocess.run([portable / f"{COMPANION_NAME}.exe", "--help"], check=True, stdout=subprocess.DEVNULL)
-    return portable
+def runtime_member(package, name):
+    """Select runtime files and upstream notices from a hash-checked distribution."""
+    if package == "python" or ".dist-info/" in name:
+        return True
+    if package == "greenlet":
+        return name.startswith("greenlet/") and name.count("/") == 1 and name.endswith((".py", ".pyd"))
+    return name.startswith("playwright/") and not name.removeprefix("playwright/").startswith(PLAYWRIGHT_EXCLUDES)
 
 
-def build_release(package, portable):
+def build_companion(archive):
+    for name in HELPER_SOURCES:
+        archive.write(ROOT / name, f"{COMPANION_ROOT}/{name}")
+    for path in sorted((ROOT / "locales").glob("*.json")):
+        archive.write(path, f"{COMPANION_ROOT}/locales/{path.name}")
+
+    # Copy from pinned upstream archives, never from a developer's site-packages.
+    for package, source in RUNTIME.items():
+        folder = "python" if package == "python" else "packages"
+        with ZipFile(BytesIO(fetch_dependency(*source))) as upstream:
+            for info in upstream.infolist():
+                name = info.filename
+                if info.is_dir() or not runtime_member(package, name):
+                    continue
+                data = upstream.read(info)
+                if package == "python" and name == "python314._pth":
+                    data = PYTHON_PATHS
+                archive.writestr(f"{COMPANION_ROOT}/{folder}/{name}", data)
+
+
+def build_release(package):
     release = package.with_name(f"WoT-Player-Reports-v{VERSION}.zip")
-    companion = f"mods/configs/{MOD_ID}/companion"
-    notices = f"{companion}/_internal/licenses"
-    upstream = {name: fetch_dependency(*source) for name, source in DEPENDENCIES.items()}
-    licenses = {name: fetch_dependency(*source) for name, source in DEPENDENCY_LICENSES.items()}
     staged = release.with_suffix(".tmp")
     try:
-        with ZipFile(staged, "w", compression=ZIP_DEFLATED, compresslevel=9) as archive:
+        with ZipFile(staged, "w", ZIP_DEFLATED, compresslevel=9) as archive:
             archive.write(package, f"mods/{GAME_VERSION}/{package.name}")
-            for name, data in upstream.items():
-                archive.writestr(f"mods/{GAME_VERSION}/{name}", data)
-            for path in sorted(portable.rglob("*")):
-                if path.is_file():
-                    target = path.relative_to(portable).as_posix()
-                    if target.removeprefix("_internal/playwright/").startswith(PLAYWRIGHT_EXCLUDES):
-                        continue
-                    archive.write(path, f"{companion}/{target}")
+            for name, source in DEPENDENCIES.items():
+                archive.writestr(f"mods/{GAME_VERSION}/{name}", fetch_dependency(*source))
+            for name, source in DEPENDENCY_LICENSES.items():
+                archive.writestr(f"{COMPANION_ROOT}/licenses/{name}", fetch_dependency(*source))
+            build_companion(archive)
             archive.write(ROOT / "INSTALL.md", "INSTALL.txt")
-            for name, data in licenses.items():
-                archive.writestr(f"{notices}/{name}", data)
-            archive.write(Path(sys.base_prefix) / "LICENSE.txt", f"{notices}/CPython.txt")
-            for name in ("playwright", "greenlet"):
-                package_metadata = distribution(name)
-                for path in package_metadata.files:
-                    if path.parts[0].endswith(".dist-info") and len(path.parts) > 2 and path.parts[1] == "licenses":
-                        archive.write(package_metadata.locate_file(path), f"{notices}/{name}/{path.name}")
         with staged.open("rb") as source:
             checksum = file_digest(source, "sha256").hexdigest()
         staged.replace(release)
@@ -213,8 +236,7 @@ def main():
             ], check=True)
             bytecode_files.append(bytecode)
         build_mod(dest, bytecode_files)
-        portable = build_companion(compilation_dir)
-        release = build_release(dest, portable)
+        release = build_release(dest)
     print(dest)
     print(release)
 

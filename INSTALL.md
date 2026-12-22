@@ -1,4 +1,4 @@
-WoT Player Reports 1.0.9
+WoT Player Reports 1.0.10
 World of Tanks EU 2.4.2.2  |  Windows 64-bit
 
 POLSKI
@@ -28,6 +28,7 @@ Gameface i ModsList API w aktywnym folderze gry.
 
 ENGLISH
 
+The helper runs from readable .py files using bundled CPython 3.14.11.
 No separate Python installation is needed. The mod uses a supported
 default browser (such as Chrome, Edge, Brave or Vivaldi). If none is
 detected, it uses Microsoft Edge if installed. Firefox can stay the default.

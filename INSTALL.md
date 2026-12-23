@@ -1,9 +1,10 @@
-WoT Player Reports 1.0.11
+WoT Player Reports 1.0.12
 World of Tanks EU 2.4.2.2  |  Windows 64-bit
 
 POLSKI
 
-Mod działa tylko na kliencie EU. Inny lub nieznany region wyłącza mod.
+Mod wymaga potwierdzenia regionu EU przez klienta i pliki gry.
+Zachowaj oryginalne położenie folderu companion w mods/configs.
 
 Nie musisz instalować Pythona. Mod używa obsługiwanej przeglądarki
 domyślnej (np. Chrome, Edge, Brave lub Vivaldi). Jeśli jej nie wykryje,
@@ -30,7 +31,8 @@ Gameface i ModsList API w aktywnym folderze gry.
 
 ENGLISH
 
-EU clients only. Other or unknown game realms disable the mod.
+EU clients only. Both the client and the installed game files must confirm EU.
+Keep the companion folder in its original location under mods/configs.
 
 The helper runs from readable .py files using bundled CPython 3.14.11.
 No separate Python installation is needed. The mod uses a supported

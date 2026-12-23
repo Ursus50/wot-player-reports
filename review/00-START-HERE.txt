@@ -1,0 +1,207 @@
+WoT Player Reports v1.0.12   |   WGMods 8389   |   Windows x64
+===============================================================
+
+EU restriction: questions from the review
+-----------------------------------------
+All source references below are relative to src/. The player ZIP is
+WoT-Player-Reports-v1.0.12.zip. No login is needed for any test here.
+
+Question                          Answer and source
+--------------------------------  ---------------------------------------------
+Where does WoT supply the realm?   constants.CURRENT_REALM, read in
+                                  mod_drowning_report.py 102.
+
+What happens on non-EU clients?    init() returns before menus, event handlers
+                                  and sign-in prompts. Unknown realms also
+                                  stop here. mod_drowning_report.py 1554-1559.
+
+Can --realm EU alone enable WG?    No. companion.py 106-120 requires EU from
+                                  both the client and the installed game files.
+
+How is the installation found?     game_realm.py 57-63 resolves the helper's
+                                  location under mods/configs/wot.player_reports/
+                                  companion. The working directory and replay
+                                  path cannot select a different installation.
+
+How is the realm read?             game_realm.py 13-54 and 64-77 read the single
+                                  scripts/common/realm.pyc entry in
+                                  res/packages/scripts.pkg. The helper checks
+                                  the CURRENT_REALM assignment as bytes without
+                                  importing or executing the game module.
+
+Can sign-in or cookies load first? No. The gate at companion.py 110-116 runs
+                                  before Support dispatch, including sign-in,
+                                  saved and temporary sessions, ticket viewing,
+                                  preload and submission. Only offline history
+                                  and queue commands skip the check.
+
+Can a browser fallback bypass it?  No. mod_drowning_report.py 239-253 requires
+                                  check-realm to succeed before opening a link.
+
+Which Support portal is used?      Only EU. Interface language chooses localized
+                                  text. It cannot change the approved region.
+                                  See support_locale.py and companion.py 111.
+
+What if an update changes WoT?     Timestamps, source filenames and the numbered
+                                  mods folder do not determine the realm.
+                                  Missing, unreadable, duplicate or unrecognized
+                                  realm data blocks Support. A format change
+                                  may require a mod update.
+
+This is a local check of the installation. It does not authenticate a
+server or protect against deliberate modification of local game files.
+
+Offline reproduction with the shipped helper
+----------------------------------------------
+Extract the player ZIP. Open PowerShell in its
+mods\configs\wot.player_reports\companion folder. Run each pair separately.
+
+.\python\python.exe -I -B companion.py --realm NA check-realm
+$LASTEXITCODE
+
+.\python\python.exe -I -B companion.py --realm EU check-realm
+$LASTEXITCODE
+
+Client argument    Installed game realm                 Expected exit code
+-----------------  -----------------------------------  ------------------
+NA or missing      Any                                  14 (blocked)
+EU                 NA, ASIA, CN or unknown              14 (blocked)
+EU                 No scripts.pkg, e.g. standalone ZIP  14 (blocked)
+EU                 Recognized EU installation           0  (allowed)
+
+To reproduce the mismatch without a second client, follow section 4
+through dependency installation, then run this command from src/
+.\.venv\Scripts\python.exe -B -m unittest -v test_reports.RealmTests
+The tests use temporary archives. Do not edit the installed scripts.pkg.
+
+1. Inspect the exact code that runs
+----------------------------------
+The ten .py files in the companion folder are the actual helper sources.
+The game runs python/python.exe -I -B companion.py --realm EU with the
+bundled CPython 3.14.11 interpreter on EU clients. There is no custom
+helper executable. The package includes third-party binaries such as
+CPython, greenlet and Playwright's Node.js driver. See src/THIRD_PARTY.md.
+The client mod is compiled separately for WoT's Python 2.7.
+
+Question                         Source file and line numbers
+-----------------------------------------------------------------------
+Read the WoT client realm        mod_drowning_report.py 102
+Disable non-EU or unknown realms mod_drowning_report.py 1554-1559
+Control external browser access  mod_drowning_report.py 239-253
+Check realm and start helper     mod_drowning_report.py 737-756
+Check both realms before Support companion.py 106-120
+Read the installed game realm    game_realm.py 13-77
+Test EU realm restrictions       test_reports.py 58-169
+Sign in through Wargaming        support_locale.py 8-9, report.py 228-254
+Select WG cookies                report.py 172-207
+Remember or temporarily retain   report.py 710-731 and 745-749
+Protect with Windows DPAPI       session.py 14-69
+Sign out and delete session      report.py 739-741, session.py 72-74
+Clear memory and approvals       mod_drowning_report.py 671-676, 1590-1602
+Player clicks a send button      ReportForm.js 570-571, 524-545
+Receive approval in the client   mod_drowning_report.py 344-345, 958-1001
+Consume delayed approval once    mod_drowning_report.py 1368-1398
+Wait for the preload signal      report.py 682-707
+Check the draft and replay hash  report.py 640-679
+Check Support account            report.py 535-548
+Earliest possible replay upload  report.py 375 (set_input_files)
+Final form submission            report.py 549-552
+
+2. How the helper uses a session to submit a report
+---------------------------------------------------
+All references below are relative to src/. Start with submit() in
+report.py 535-553 for the full sequence from account check to receipt.
+
+A. Restore the browser session
+   Remembered session (report.py 203-207, session.py 34-44)
+   The helper reads %LOCALAPPDATA%\WoTDrowningReport\session.dpapi.
+   Windows DPAPI decrypts the saved cookie data for the current Windows
+   user. A missing or unreadable session requires sign-in.
+
+   Temporary session (report.py 710-721, 853-855)
+   The game passes DPAPI-protected session data over a local pipe.
+   The helper decodes it and decrypts it in memory.
+
+   Browser context (report.py 172-224)
+   The helper filters Wargaming cookies by domain, path and name, drops
+   origin storage and passes the result as storage_state to a new
+   Playwright browser context. The browser applies the restored cookies
+   when visiting the official EU Player Support form.
+
+B. Distinguish form preload from permission to upload
+   The game handles player confirmation. With --draft-file the helper
+   trusts the caller. Only the path without a draft file asks for a
+   separate confirmation (report.py 673).
+
+   With a remembered session the helper can open the empty form early.
+   It waits up to 45 seconds for the game's S signal. Without that signal
+   it cancels. It reads the session again before reusing the page
+   (mod_drowning_report.py 820-848, report.py 682-707).
+
+   For a delayed report the client holds approval in memory, consumes it
+   once and checks the completed replay against the approved incident
+   (mod_drowning_report.py 1368-1398). A changed identity requires review.
+   Draft preparation alone returns before upload (report.py 664-669).
+
+C. Verify the replay and attach it
+   report.py 640-679 checks draft details and compares the SHA-256 of
+   a replay snapshot with the draft hash. Deferred reports require a
+   complete recording. A player can also explicitly approve immediate
+   submission of a partial recording.
+
+   report.py 535-548 opens the form or uses the preloaded page, checks
+   the Support account against the replay owner and refreshes the session
+   on disk or in game memory. The helper fills in the form and attaches
+   the replay. The site can begin uploading at set_input_files on line
+   375, before the final Send click (report.py 362-385).
+
+D. Submit once and check the receipt
+   report.py 549-552 rechecks the account and Support page. The helper
+   writes a duplicate-prevention marker before clicking Send at line 487.
+   Playwright observes the site's POST to https://tf-eu.wargaming.net/tickets/
+   and waits for the ticket-created screen on the Support site. The site
+   issues the request through its own form (report.py 472-496).
+
+   An uncertain result leaves the marker in place to block a blind retry.
+   After confirmation, report.py 499-532 records local history and tries
+   to resolve the ticket ID if the receipt did not provide it.
+
+See src/WGMODS_REVIEW.md for the wider review and storage details.
+Source for this release
+https://github.com/Ursus50/wot-player-reports/tree/v1.0.12
+
+3. Compare the files without running the mod
+--------------------------------------------
+Extract this outer archive only. Open PowerShell in this folder.
+Use your own trusted Python 3.11 or newer. Inspect the checker first.
+No Python packages, game installation, account or browser are needed.
+
+$zip = '.\WoT-Player-Reports-v1.0.12.zip'
+Get-FileHash $zip -Algorithm SHA256
+python -I -B .\src\review\verify_embedded.py $zip
+python -I -B .\src\review\verify_embedded.py $zip --upstream
+
+The first Python command compares the actual scripts and 24 catalogs
+with src/ and checks the interpreter search path. The second additionally
+downloads the three official distributions listed in src/build.py 23-39
+and compares the bundled runtime files. It does not import the mod.
+Expected runtime comparison count for this release: 173 files.
+
+Mod ZIP SHA-256
+f92cd2fdb8636719ad2e232049dc568a65c6d9bc72d445864881b044de1e2c61
+
+4. Optional build from source
+------------------------------
+Use CPython 3.14.11 x64 for the following commands. Only the last step
+requires Python 2.7.18 to compile the WoT client. Substitute its path.
+The build fetches pinned upstream distributions and writes to src/dist/.
+
+Set-Location .\src
+python -m venv .venv
+.\.venv\Scripts\python.exe -I -m pip install --require-hashes --only-binary=:all: -r requirements.lock
+.\.venv\Scripts\python.exe -B -m unittest -q test_reports
+.\.venv\Scripts\python.exe -B build.py 'C:\Python27\python.exe'
+
+Expected test result on Windows x64: 90 tests, OK. The original shipped
+helper scripts can be compared directly. Repacking or recompiling the
+client can change ZIP metadata and timestamps.

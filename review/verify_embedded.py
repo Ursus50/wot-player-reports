@@ -1,4 +1,4 @@
-"""Read the v1.0.11 ZIP without extracting or running any mod code."""
+"""Read the v1.0.12 ZIP without extracting or running any mod code."""
 import argparse
 import ast
 from hashlib import sha256

@@ -239,9 +239,17 @@ def _open_support_link(event):
 def _open_browser(url):
     if _client_realm != 'EU':
         return
+    # A rejected ticket preview must not bypass the installation check via the default browser.
+    def checked(status):
+        if status == 0:
+            try:
+                BigWorld.wg_openWebBrowser(url)
+            except Exception:
+                traceback.print_exc()
+
     try:
-        BigWorld.wg_openWebBrowser(url)
-    except Exception:
+        _poll(_spawn(['check-realm']), checked)
+    except OSError:
         traceback.print_exc()
 
 

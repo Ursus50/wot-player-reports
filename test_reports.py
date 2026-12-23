@@ -15,9 +15,11 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import browser
 import build
+import game_realm
 import replay
 import report
 import support_locale as portal
@@ -54,6 +56,67 @@ def client_function(name, **env):
 
 
 class RealmTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.package = root / "res/packages/scripts.pkg"
+        self.package.parent.mkdir(parents=True)
+        helper = root / build.COMPANION_ROOT / "game_realm.py"
+        helper.parent.mkdir(parents=True)
+        helper.touch()
+        self.enterContext(patch.object(game_realm, "__file__", str(helper)))
+
+    @staticmethod
+    def realm_module(realm, timestamp=0, filename=b"scripts/common/realm.py"):
+        def string(value):
+            return b"s" + struct.pack("<I", len(value)) + value
+
+        return (b"\x03\xf3\r\n" + struct.pack("<I", timestamp)
+                + b"c" + struct.pack("<4I", 0, 0, 1, 64)
+                + string(b"d\x00\x00Z\x00\x00d\x01\x00S")
+                + b"(\x02\0\0\0" + string(realm) + b"N(\x01\0\0\0" + string(b"CURRENT_REALM")
+                + b"(\0\0\0\0" * 3 + string(filename) + string(b"<module>")
+                + struct.pack("<I", 42) + string(b""))
+
+    def install(self, data):
+        with ZipFile(self.package, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("unrelated", b"EU")
+            archive.writestr(game_realm.REALM_ENTRY, data)
+
+    def test_build_metadata_and_version_folder_do_not_select_realm(self):
+        self.install(self.realm_module(b"EU", 123456, b"other/source/realm.py"))
+        self.assertTrue(game_realm.is_eu_installation())
+        self.install(self.realm_module(b"NA", filename=b"EU/realm.py"))
+        self.assertFalse(game_realm.is_eu_installation())
+
+    def test_missing_corrupt_or_ambiguous_package(self):
+        self.assertFalse(game_realm.is_eu_installation())
+        self.package.write_bytes(b"bad archive")
+        self.assertFalse(game_realm.is_eu_installation())
+        with ZipFile(self.package, "w") as archive:
+            archive.writestr("realm.pyc", self.realm_module(b"EU"))
+        self.assertFalse(game_realm.is_eu_installation())
+        self.install(self.realm_module(b"EU"))
+        with ZipFile(self.package, "a") as archive:
+            archive.writestr(game_realm.REALM_ENTRY.upper(), self.realm_module(b"NA"))
+        self.assertFalse(game_realm.is_eu_installation())
+
+    def test_reject_unrecognized_code_and_malformed_records(self):
+        eu = self.realm_module(b"EU")
+        for data in (eu[:-1], eu + b"extra", eu[8:], eu.replace(b"CURRENT_REALM", b"OTHER"),
+                     eu.replace(b"Z\x00\x00", b"Z\x01\x00"), b"EU" * 3000):
+            self.install(data)
+            self.assertFalse(game_realm.is_eu_installation())
+
+    def test_offline_check_never_dispatches_support(self):
+        import companion
+        self.install(self.realm_module(b"EU"))
+        dispatch = Mock()
+        with patch.object(sys, "argv", ["helper", "--realm", "EU", "check-realm"]):
+            self.assertEqual(companion.main(dispatch), 0)
+        dispatch.assert_not_called()
+
     def test_other_realms_skip_client_and_external_browser(self):
         for realm in (None, "", "NA", "ASIA", "CN", "RU", "EU_TEST"):
             env = dict(_client_realm=realm)
@@ -62,6 +125,23 @@ class RealmTests(unittest.TestCase):
             client_function("_open_browser", **env)("https://wargaming.net/")
             with self.assertRaises(OSError):
                 client_function("_spawn", **env)(["login"])
+
+    def test_browser_fallback_requires_offline_installation_check(self):
+        browser_api, spawn = Mock(), Mock()
+        show = client_function("_open_browser", _client_realm="EU", BigWorld=browser_api,
+                               _spawn=spawn, _poll=lambda process, done: done(process.poll()),
+                               traceback=Mock())
+        url = "https://wargaming.net/support/"
+        spawn.return_value.poll.return_value = 14
+        show(url)
+        spawn.assert_called_once_with(["check-realm"])
+        spawn.side_effect = OSError("missing helper")
+        show(url)
+        browser_api.wg_openWebBrowser.assert_not_called()
+        spawn.side_effect = None
+        spawn.return_value.poll.return_value = 0
+        show(url)
+        browser_api.wg_openWebBrowser.assert_called_once_with(url)
 
     def test_helper_blocks_before_session_or_browser_dispatch(self):
         import companion
@@ -77,7 +157,12 @@ class RealmTests(unittest.TestCase):
                 flags = [] if realm is None else ["--realm", realm]
                 with patch.object(sys, "argv", ["helper", *flags, *command]), redirect_stderr(StringIO()):
                     self.assertEqual(companion.main(dispatch), report.ReportStatus.FAILED)
+            for installed in (b"NA", b"ASIA", b"CN", b"", b"EU_TEST"):
+                self.install(self.realm_module(installed))
+                with patch.object(sys, "argv", ["helper", "--realm", "EU", *command]), redirect_stderr(StringIO()):
+                    self.assertEqual(companion.main(dispatch), report.ReportStatus.FAILED)
             dispatch.assert_not_called()
+            self.install(self.realm_module(b"EU"))
             with patch.object(sys, "argv", ["helper", "--realm", "EU", *command]):
                 self.assertEqual(companion.main(dispatch), 0)
             dispatch.assert_called_once()
@@ -335,7 +420,6 @@ class BuildTests(unittest.TestCase):
 
     def test_verifier_rejects_missing_driver_and_incomplete_upstream(self):
         from hashlib import sha256
-        from zipfile import ZipFile
         from review import verify_embedded as verifier
 
         files = {"python/python.exe", "python/python314.dll", "python/python314.zip",

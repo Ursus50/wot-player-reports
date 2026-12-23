@@ -11,12 +11,12 @@ from urllib.request import HTTPRedirectHandler, build_opener
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "1.0.11"
+VERSION = "1.0.12"
 MOD_ID = "wot.player_reports"
 GAME_VERSION = "2.4.2.2"
 COMPANION_ROOT = f"mods/configs/{MOD_ID}/companion"
 HELPER_SOURCES = (
-    "companion.py", "browser.py", "replay.py", "report.py", "session.py",
+    "companion.py", "game_realm.py", "browser.py", "replay.py", "report.py", "session.py",
     "support_locale.py", "wot_drowning_report_history.py",
     "wot_drowning_report_queue.py", "wot_drowning_report_status.py",
 )

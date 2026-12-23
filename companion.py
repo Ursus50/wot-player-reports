@@ -55,6 +55,7 @@ def parse_args():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--realm", help="Game client realm supplied by WoT")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check-realm", help="Check both EU realm requirements offline")
     for command in LOCAL_COMMANDS:
         local = commands.add_parser(command)
         local.add_argument("--game-account", type=game_account_arg, required=True)
@@ -106,9 +107,13 @@ def main(run_command=None):
     args = parse_args()
     if args.command in LOCAL_COMMANDS:
         return local_records(args)
-    if args.realm != "EU":
-        print("Player Support requires the EU game realm.", file=sys.stderr)
+    from game_realm import is_eu_installation
+    if args.realm != "EU" or not is_eu_installation():
+        print("Player Support requires both an EU client and a verified EU installation.", file=sys.stderr)
         return ReportStatus.FAILED
+    if args.command == "check-realm":
+        print("EU client argument and installed EU realm confirmed.")
+        return 0
     # Keep Playwright and its dependencies out of short-lived local reads.
     if run_command is None:
         from report import run_command

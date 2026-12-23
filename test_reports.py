@@ -53,6 +53,37 @@ def client_function(name, **env):
     return env[name]
 
 
+class RealmTests(unittest.TestCase):
+    def test_other_realms_skip_client_and_external_browser(self):
+        for realm in (None, "", "NA", "ASIA", "CN", "RU", "EU_TEST"):
+            env = dict(_client_realm=realm)
+            client_function("init", **env)()
+            client_function("fini", **env)()
+            client_function("_open_browser", **env)("https://wargaming.net/")
+            with self.assertRaises(OSError):
+                client_function("_spawn", **env)(["login"])
+
+    def test_helper_blocks_before_session_or_browser_dispatch(self):
+        import companion
+        from contextlib import redirect_stderr
+        from io import StringIO
+        dispatch = Mock(return_value=0)
+        commands = [["login"], ["verify"], ["session-mode", "--remember"], ["logout"],
+                    ["view-ticket", "--ticket-id", "1", "--game-account", "7", "--language", "en"],
+                    ["report", "--arena", "1", "--account", "2", "--draft-file", "test", "--preload"],
+                    ["report", "--arena", "1", "--account", "2", "--temporary-session"]]
+        for command in commands:
+            for realm in (None, "", "NA", "ASIA", "CN", "EU_TEST"):
+                flags = [] if realm is None else ["--realm", realm]
+                with patch.object(sys, "argv", ["helper", *flags, *command]), redirect_stderr(StringIO()):
+                    self.assertEqual(companion.main(dispatch), report.ReportStatus.FAILED)
+            dispatch.assert_not_called()
+            with patch.object(sys, "argv", ["helper", "--realm", "EU", *command]):
+                self.assertEqual(companion.main(dispatch), 0)
+            dispatch.assert_called_once()
+            dispatch.reset_mock()
+
+
 class TicketViewTests(unittest.TestCase):
     url = "https://wargaming.net/support/pl/products/wot/my-tickets/123/"
 
@@ -278,12 +309,12 @@ class BuildTests(unittest.TestCase):
             for name in ("python/python.exe", "python/python314._pth", "companion.py"):
                 (root / name).touch()
             popen = Mock()
-            spawn = client_function("_spawn", _game_directory=lambda: folder, os=os,
+            spawn = client_function("_spawn", _client_realm="EU", _game_directory=lambda: folder, os=os,
                                     MANAGER_ID=build.MOD_ID, subprocess=NS(Popen=popen, PIPE=subprocess.PIPE))
             spawn(["report", "--preload"], capture=True, send_payload=True)
             args, kwargs = popen.call_args
             self.assertEqual(args[0], [str(root / "python/python.exe"), "-I", "-B",
-                                       str(root / "companion.py"), "report", "--preload",
+                                       str(root / "companion.py"), "--realm", "EU", "report", "--preload",
                                        "--replays", str(Path(folder) / "replays")])
             self.assertEqual(kwargs["cwd"], str(root))
             self.assertEqual((kwargs["stdin"], kwargs["stdout"]), (subprocess.PIPE, subprocess.PIPE))

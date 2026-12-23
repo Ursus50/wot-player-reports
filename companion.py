@@ -52,7 +52,8 @@ def local_records(args):
 
 
 def parse_args():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--realm", help="Game client realm supplied by WoT")
     commands = parser.add_subparsers(dest="command", required=True)
     for command in LOCAL_COMMANDS:
         local = commands.add_parser(command)
@@ -105,6 +106,9 @@ def main(run_command=None):
     args = parse_args()
     if args.command in LOCAL_COMMANDS:
         return local_records(args)
+    if args.realm != "EU":
+        print("Player Support requires the EU game realm.", file=sys.stderr)
+        return ReportStatus.FAILED
     # Keep Playwright and its dependencies out of short-lived local reads.
     if run_command is None:
         from report import run_command

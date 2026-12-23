@@ -1,6 +1,8 @@
 # WoT Player Reports
 
-**World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.10**
+**World of Tanks EU 2.4.2.2 · Windows x64 · v1.0.11**
+
+**EU clients only.** WoT Player Reports checks the game realm at startup. If the realm is outside the EU or cannot be identified, the mod stays disabled. It will not open Wargaming sign-in or restore a saved session. Changing the interface language does not change the game realm.
 
 WoT Player Reports is an unofficial mod for reporting suspected intentional drowning, deliberate crashes, and vehicle pushing or blocking in **Random Battles** and **Frontline**. Mark an incident during battle or in the team results. The mod finds the local replay and opens an editable draft in the Garage. **Every report requires your approval.**
 
@@ -12,7 +14,7 @@ https://github.com/user-attachments/assets/92270535-f10d-4c73-9ec0-b79284ed6d91
 
 ## Installation
 
-Use the installation archive `WoT-Player-Reports-v1.0.10.zip` for this version. GitHub’s **Code → Download ZIP** contains only the source files.
+Use the installation archive `WoT-Player-Reports-v1.0.11.zip` for this version. GitHub’s **Code → Download ZIP** contains only the source files.
 
 1. Close World of Tanks. If upgrading, move the previous `wot.player_reports_*.wotmod` or `wot.drowning_report_*.wotmod` and the old `mods\configs\wot.player_reports\companion` folder outside the game directory.
 2. Extract the ZIP. Copy the entire `mods` folder into the game directory next to `version.xml`. Merge it with the existing folder. Keep **both** `mods\2.4.2.2` and `mods\configs`.
@@ -131,7 +133,7 @@ The full build downloads and checks the game dependencies, compiles the WoT clie
 To check the ZIP, compare the output below with the first value in the matching `.zip.sha256` file. A checksum verifies file integrity but cannot establish publisher identity.
 
 ```powershell
-Get-FileHash .\dist\WoT-Player-Reports-v1.0.10.zip -Algorithm SHA256
+Get-FileHash .\dist\WoT-Player-Reports-v1.0.11.zip -Algorithm SHA256
 ```
 
 After a WoT update, check `version.xml` and test compatibility before publishing another build. The message `[WoT Player Reports] Battle and post-battle menu hooks installed` in `game.log` confirms that the client loaded the menu hooks.

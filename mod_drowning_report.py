@@ -12,6 +12,7 @@ import traceback
 import ArenaType
 import BattleReplay
 import BigWorld
+import constants
 from constants import ARENA_BONUS_TYPE, ARENA_PERIOD, ATTACK_REASON
 from frameworks.wulf import ViewFlags, ViewModel, ViewSettings, WindowFlags, WindowLayer
 from gui import SystemMessages
@@ -98,6 +99,7 @@ _window = None
 _login_window = None
 _about_window = None
 _login_process = None
+_client_realm = getattr(constants, 'CURRENT_REALM', None)
 _startup_checked = False
 _intro_seen = False
 _temporary_session = None
@@ -235,6 +237,8 @@ def _open_support_link(event):
 
 
 def _open_browser(url):
+    if _client_realm != 'EU':
+        return
     try:
         BigWorld.wg_openWebBrowser(url)
     except Exception:
@@ -723,6 +727,8 @@ def _game_directory():
 
 
 def _spawn(args, capture=False, send_payload=False):
+    if _client_realm != 'EU':
+        raise OSError('Player Support is disabled outside the EU realm')
     game = _game_directory()
     root = os.path.join(game, 'mods', 'configs', MANAGER_ID, 'companion')
     executable = os.path.join(root, 'python', 'python.exe')
@@ -736,7 +742,7 @@ def _spawn(args, capture=False, send_payload=False):
     if args[0] == 'history':
         flags |= 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS for this short-lived reader only.
     return subprocess.Popen(
-        [executable, '-I', '-B', script] + args, cwd=root, creationflags=flags,
+        [executable, '-I', '-B', script, '--realm', _client_realm] + args, cwd=root, creationflags=flags,
         bufsize=0,
         stdout=subprocess.PIPE if capture else None,
         stdin=subprocess.PIPE if send_payload else None,
@@ -1539,6 +1545,9 @@ def _battle_finished(entry, request, status):
 
 def init():
     global _language, _mods_list, _report_settings
+    if _client_realm != 'EU':
+        print('[WoT Player Reports] Disabled: EU client required')
+        return
     _report_settings = read_report_settings(DATA_DIR)
     saved_language = read_language(DATA_DIR)
     _language = saved_language if saved_language in CATALOGS else DEFAULT_LANGUAGE
@@ -1572,6 +1581,8 @@ def init():
 
 def fini():
     global _temporary_session, _battle_queue_callback, _results_service, _queue_owner, _queue_loading
+    if _client_realm != 'EU':
+        return
     _close_ticket()
     _temporary_session = None
     _history.clear()
